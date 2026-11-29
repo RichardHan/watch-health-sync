@@ -36,6 +36,13 @@ Build an Android app that combines data from two Samsung Galaxy Watches used in 
 2. **One useful weekly view:** Separate configured work hours and sleep; compare this week with the prior week for work-hour heart rate, steps, and sleep duration. Show sample coverage, and distinguish missing values from zero. Keep source labels only when verified.
 3. **Later, after coverage is proven:** Add optional HRV on supported watches and a read-only AI view with separate authorization. Do not block automatic Sheets delivery on either. Keep native Samsung stress sync explicitly blocked until a supported source is verified.
 
+## Optional calendar overlay (R4, after Sheets)
+- Keep Google Sheets as the source of truth. Calendar is off by default and does not affect Sheets sync. After separate opt-in, create an unshared secondary calendar such as `Health Timeline` using the `calendar.app.created` scope. The user can display it alongside their agenda. Never write to primary, work, or shared calendars.
+- Start with user-defined time windows such as a presentation, a workout, or a night of sleep. Aggregate heart rate and available activity or sleep only within that window; show coverage and leave missing metrics blank. Time alignment does not imply the event caused any change.
+- Use a neutral event title, a private event that does not block availability, no guests or reminders, and by default only a link to the user's private Sheet. Detailed metrics in the event description require a second explicit choice. Do not upload raw health readings, copy an existing event title, or include guest, meeting, or location details.
+- Optionally match existing events by start and end time in a later mode. Require separate read-only consent; explain that the OAuth scope can cover all calendars, then limit the app to the user-enabled calendar and selected time window. No write access to those source calendars. Without this consent, time windows are explicitly selected and no agenda is read.
+- Keep a stable event ID per window and update the same event on retries or late data. If calendar access is revoked or the destination becomes shared, stop Calendar writes without interrupting Sheets. Verify with synthetic data that duplicate runs, timezone boundaries, overlapping events, no-data windows, and revoked access behave correctly.
+
 ## Synthetic-data test cases
 | Scenario | Expected outcome |
 |---|---|
@@ -52,6 +59,7 @@ Build an Android app that combines data from two Samsung Galaxy Watches used in 
 Verify both watch models, whether both sync to the same phone, device attribution in each source, continuous heart-rate delays, and HRV availability. Start with synthetic data; no screenshots or real health samples are needed.
 
 ## References
+- [Google Calendar API scopes](https://developers.google.com/workspace/calendar/api/auth) and [event creation](https://developers.google.com/workspace/calendar/api/v3/reference/events/insert)
 - [Samsung Health and Health Connect](https://developer.samsung.com/health/health-connect-faq.html)
 - [Samsung Health Data SDK: data types](https://developer.samsung.com/health/data/guide/features/data-types.html)
 - [Samsung Health Sensor SDK](https://developer.samsung.com/health/sensor/guide/introduction.html)
