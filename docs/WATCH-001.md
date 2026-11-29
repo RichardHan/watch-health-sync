@@ -36,6 +36,12 @@ Build an Android app that combines data from two Samsung Galaxy Watches used in 
 2. **One useful weekly view:** Separate configured work hours and sleep; compare this week with the prior week for work-hour heart rate, steps, and sleep duration. Show sample coverage, and distinguish missing values from zero. Keep source labels only when verified.
 3. **Later, after coverage is proven:** Add optional HRV on supported watches and a read-only AI view with separate authorization. Do not block automatic Sheets delivery on either. Keep native Samsung stress sync explicitly blocked until a supported source is verified.
 
+## Optional Sleep as Android source (R5)
+- Prefer the documented on-device, read-only sleep history provider. After explicit opt-in, query only the record ID, session bounds, time zone, completion state, and documented snoring field. Verify that the installed version grants access and supports unattended reads on the target phone. Never query alarms, raw sound, comments, tags, or location.
+- Keep the existing Google Drive backup independent. If the provider cannot be read reliably, test an explicitly selected backup file as a fallback without broad Drive access. The vendor documents a Drive backup ZIP and a CSV backup format; verify that the actual Drive archive exposes the expected CSV, that refreshed backups remain individually accessible, and that unattended ingestion works. No requirement for daily manual file selection.
+- Match finished sessions to the existing sleep row by overlapping timestamps and local wake date. Keep Galaxy Watch sleep metrics and Sleep as Android snoring as separately sourced fields; never sum both apps' sleep durations. Flag ambiguous overlaps and missing or disabled detection. Validate the snoring value's unit against the installed app before naming a Sheets column or converting to minutes. Present it as an app estimate, not a diagnosis.
+- Update the same row when a delayed session arrives. Test using synthetic data, including one night in both sources, multiple sessions on one wake date, an unfinished session, revoked access, and disabled detection vs zero detected. No raw audio or unrelated backup content goes to Sheets or Calendar. This optional source does not block core Sheets delivery.
+
 ## Optional calendar overlay (R4, after Sheets)
 - Keep Google Sheets as the source of truth. Calendar is off by default and does not affect Sheets sync. After separate opt-in, create an unshared secondary calendar such as `Health Timeline` using the `calendar.app.created` scope. The user can display it alongside their agenda. Never write to primary, work, or shared calendars.
 - Start with user-defined time windows such as a presentation, a workout, or a night of sleep. Aggregate heart rate and available activity or sleep only within that window; show coverage and leave missing metrics blank. Time alignment does not imply the event caused any change.
@@ -59,6 +65,7 @@ Build an Android app that combines data from two Samsung Galaxy Watches used in 
 Verify both watch models, whether both sync to the same phone, device attribution in each source, continuous heart-rate delays, and HRV availability. Start with synthetic data; no screenshots or real health samples are needed.
 
 ## References
+- [Sleep as Android history provider](https://www.sleep.urbandroid.org/docs/devs/content_provider_api.html), [Drive backup](https://www.sleep.urbandroid.org/docs/services/backup_data.html), and [CSV fields](https://www.sleep.urbandroid.org/docs/devs/csv.html)
 - [Google Calendar API scopes](https://developers.google.com/workspace/calendar/api/auth) and [event creation](https://developers.google.com/workspace/calendar/api/v3/reference/events/insert)
 - [Samsung Health and Health Connect](https://developer.samsung.com/health/health-connect-faq.html)
 - [Samsung Health Data SDK: data types](https://developer.samsung.com/health/data/guide/features/data-types.html)
