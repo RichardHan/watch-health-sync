@@ -1,55 +1,55 @@
-# WATCH-001｜Galaxy Watch 自動健康摘要
+# WATCH-001: Automatic Galaxy Watch health summaries
 
-## 目標
-Android APK 在同一支手機接收兩支新舊 Galaxy Watch 輪戴時同步的資料，不要求每日開 App 或手動匯出。第一版區分上班分時與睡眠；只在本人選定的私人 Google Sheet 寫入摘要。AI 讀取另行授權。
+## Goal
+Build an Android app that combines data from two Samsung Galaxy Watches used in rotation with the same phone. No daily app launch or manual export. The first release covers work-hour summaries and nightly sleep. Write summaries only to a private Google Sheet selected by the user. Any AI access requires separate authorization.
 
-## PR 切分
-1. **本 PR：規格與合成資料驗收**。無 APK、無外部寫入、無真實資料。
-2. **PR 2：本機 APK 與 Health Connect 唯讀**。接步數、心率及睡眠，先顯示預覽；確認兩支錶的型號、背景讀取和來源欄位。以 fake connector 跑回歸。
-3. **PR 3：私人 Sheet 自動同步與自動備份（R1）**。限本人挑選的檔案，使用最小權限；以合成資料測過離線、重啟及撤銷才開放真實資料出口。
-4. **PR 4：三星壓力歷史回填與自動來源驗證（R2）**。先用合成匯出檔開發解析與去重；若無官方支援的自動讀取方式，維持自動需求受阻，不改用定期手動匯出。
-5. **PR 5：Wear OS 逐搏收集與 HRV（R3）**。先在一支支援錶測品質、耗電與離線補傳，再以兩支錶輪戴驗收。
+## Pull request roadmap
+1. **This PR: design and synthetic-data acceptance criteria.** No APK, external writes, or real health data.
+2. **PR 2: Android read-only prototype.** Preview steps, heart rate, and sleep through Health Connect. Verify both watch models, background read support, and device attribution. Run regressions using a fake connector.
+3. **PR 3: scheduled Sheets sync and optional backup (R1).** Use the minimum access needed for the user-selected destination. Test offline recovery, restart, and revoked permissions with synthetic data before enabling real exports.
+4. **PR 4: Samsung stress history and source validation (R2).** Test parsing and deduplication with synthetic archives. Keep automatic stress sync blocked unless a supported source can be verified.
+5. **PR 5: Wear OS IBI collection and HRV (R3).** Validate signal quality, battery impact, and offline recovery on one supported watch before testing two-watch rotation.
 
-## 自有同步：多來源，一條自動流程
-- **硬性要求**：初次安裝與逐類授權後，自動收、補、同步至同一份私人 Sheet。不依賴第三方健康同步 App、不要求每天開 App、量測或匯出檔案。若某項只能按需量測或手動匯出，不算已達成自動同步。
-- **手機端主流程**：Health Connect 為第一個讀取來源；如果 Samsung Health 有資料、Health Connect 沒有，另驗證 Samsung Health Data SDK 作為同一手機 APK 的備援讀取器。先核實上班心率、睡眠與裝置標記；SDK 測試模式可供驗證，不視為正式發佈或長期背景存取已可用。日常用單一來源計數，兩個來源不累加。
-- **手錶端選配**：只有需要新採集逐搏間隔（IBI）等手機端讀不到的訊號，才為支援的錶款加同專案的 Wear OS 模組，先在手錶端暫存，再送手機併入同一同步流程。先實測錶款、背景收集、耗電及斷線補傳；不保證全天無缺口。
-- **覆蓋範圍**：自動同步所有已授權且經驗證可讀的資料類型。第一批驗證步數、心率與睡眠；血氧、溫度等按錶款與來源逐項驗證。三星原生壓力分數未找到公開自動介面，狀態標「無公開自動來源」；HRV 可另記但不替代三星壓力。尚未確認的欄位不猜、不填 0。
-- **完成標準**：不開 App、不手動輸出，經過一個排程週期後 Sheet 可讀回，明確顯示最後成功時間、來源和缺資料的原因。若撤銷授權或手機強制停止而阻擋同步，標出要人工恢復的例外，不冒稱正常。
+## One sync pipeline, multiple sources
+- After initial setup and per-type consent, collect, backfill, and sync supported data automatically. No third-party sync app or daily manual measurements or exports. A measurement available only on demand does not meet the automation requirement.
+- **Phone path:** Galaxy Watch → Samsung Health → Health Connect → on-device summaries → private Google Sheet. If Samsung Health has records that did not reach Health Connect, evaluate the Samsung Health Data SDK as a fallback in the same app. Developer-mode tests do not establish production or long-term background access. Use one source per record; do not add overlapping totals from two sources.
+- **Optional watch path:** Add a Wear OS module for new inter-beat interval (IBI) measurements or other signals not available to the phone. Buffer readings on the watch and send them into the same phone pipeline. Verify model support, battery use, background behavior, and reconnect recovery. Do not promise gap-free, all-day collection.
+- Automatically sync only authorized data types with a verified source. Start with steps, heart rate, and sleep. Validate other types such as blood oxygen and skin temperature separately for each model and source. Mark unsupported data explicitly; missing values are blank, not zero.
+- Success means that the next scheduled run writes data without opening the app and verifies the result by reading it back. Show the last successful sync, source, and any data gap. If permissions are revoked or Android force-stop blocks sync, report the recovery step instead of claiming success.
 
-## 功能需求與驗收
-| ID | 自家功能 | 驗收條件 |
+## Requirements and acceptance criteria
+| ID | Feature | Acceptance |
 |---|---|---|
-| R1｜例行健康同步 | 初次授權後，排程讀取步數、心率、睡眠並寫往同一份私人 Google Sheet；自家 APK 支援結構化 CSV 匯出，以及選擇性自動備份至本人指定的私人 Drive。兩項出口分開授權，同步不依賴 CSV 或任何第三方 App。 | 手機日常關閉 App、斷網或重啟後，在可執行背景工作時能補同步並讀回；晚到資料更新原列，不重複；區分資料時間、最後成功時間、權限缺口與尚未同步。 |
-| R2｜三星原生壓力 | 保留原生分數、來源與時點；匯入本人已取得的 Samsung Health 匯出檔時，自動解析、驗證並去重，僅作一次性歷史回填。長期目標是官方介面自動抓新資料；目前未查到可用公開介面，標「受阻」。 | 有支援的歷史欄位才寫，未識別的版本不猜、不換算；重複匯入不重複計數。沒有已驗證自動來源就不宣稱 R2 已全自動，手動匯出也不是日常必要步驟。 |
-| R3｜逐搏間隔與 HRV | 自家 Wear OS 模組從支援錶款取得逐搏間隔（IBI），保存量測時段、來源與有效性，斷線先留在錶端，重連由手機接收；在手機算 HRV 趨勢並定期寫入私人 Sheet。原始逐搏資料預設只留本機，可由使用者另選匯出。 | 合成序列可驗證去重與 HRV 計算；實機驗證有效量測、背景限制、缺值、運動干擾、換錶與耗電。缺足夠有效逐搏資料留空，不用 BPM 推算 HRV、不把 HRV 寫成三星壓力。 |
+| R1 | **Automatic daily sync and optional backup.** Schedule steps, heart rate, and sleep updates to one private Sheet. Support structured CSV export and optional scheduled backup to a user-selected private Drive location. Authorize Sheets and Drive backup separately; Sheets sync does not depend on CSV. | With ordinary app closure, temporary network loss, or reboot, sync catches up when background execution is available. Late records update existing rows. Report measurement time, last successful sync, and permission or sync gaps. |
+| R2 | **Samsung's native stress scores.** Preserve source, timestamp, and reported value. Parse, validate, and deduplicate an existing Samsung Health export for one-time backfill. Ongoing automatic ingestion remains a requirement, but no supported public source has been verified. | Import only recognized fields. Unknown formats are reported and not guessed. Reimporting the same archive does not duplicate records. Manual backfill does not satisfy automatic sync, and HRV is not a substitute for Samsung's score. |
+| R3 | **Inter-beat intervals and HRV.** Collect IBI with the app's Wear OS module on supported watches. Record time, source, and sample validity. Queue offline data on the watch, transfer after reconnect, and calculate HRV trends on the phone. Sync summaries automatically; keep raw IBI local unless the user explicitly exports it. | Verify calculations and deduplication with synthetic sequences. Test on-device signal quality, background restrictions, motion artifacts, missing data, watch rotation, and battery impact. Leave HRV blank when there are not enough valid intervals. Do not derive HRV from BPM or label it as Samsung stress. |
 
-## 資料與同步
-- 第一條路徑：Galaxy Watch → Samsung Health（手機）→ Health Connect → 本機摘要 → 使用者選定的 Google Sheet。備援讀取器及選配手錶端遵守上述來源規則。
-- **上班分時**：使用者自訂工作時段，不讀位置或公司日曆。30 分鐘區間記起訖、心率中位數與樣本數、步數、來源可辨識狀態、更新時間；同一個桶只選單一可驗證的心率來源，不混算兩支錶。
-- **睡眠／每日**：跨午夜依起床日入列，記入睡、起床、睡眠長度；睡眠分期、夜間心率與 HRV 僅在來源有可驗證資料時填。HRV 不當壓力分數；沒有資料留空，不填 0。
-- 以台灣時區切分；睡眠依日期更新，上班依日期＋時間桶更新。補算最近三天的晚到資料。同一段睡眠不重複累加；步數用 Health Connect 合計並驗證輪戴的重疊處理。只有裝置資訊實際能辨認才標新／舊錶，否則標未知；不猜測錶來源。
-- 初次才選表、授權資料類型及背景讀取；選用 Google 的單檔授權（drive.file）。重試前讀回、不覆蓋手填欄；撤銷授權停寫，需本人重新連接。背景排程允許延遲，不承諾即時。Android 強制停止應與一般關閉 App 分開驗收，不承諾強制停止後可自行恢復。
-- 禁止將原始健康紀錄、裝置序號、認證資料、Sheet ID 或 OAuth 憑證提交到 Git；不要把原始健康資料寫入日誌。
+## Aggregation and Sheets behavior
+- **Work hours:** Set work hours explicitly without reading location or work calendars. Each 30-minute bucket includes start/end time, median heart rate, sample count, steps, source attribution status, and update time. Use one verified heart-rate source per bucket; do not mix both watches.
+- **Sleep and daily summaries:** Assign sleep crossing midnight to the wake date. Include start, end, and duration; include stages, nighttime heart rate, and HRV only when supported and verified.
+- Bucket by local date and time (initial setting: Asia/Taipei). Upsert sleep by wake date and work summaries by date and bucket. Recompute the last three days to catch late data. Deduplicate overlapping sleep and verify step aggregation when rotating watches. Attribute a watch only when metadata supports it; otherwise show unknown.
+- Request per-type and background-read permissions at setup. Use Google's per-file `drive.file` authorization for Sheets. Check uncertain writes before retrying and preserve manually entered columns. Stop writing after authorization is revoked; reconnection requires user action. Verify ordinary app closure separately from Android force-stop; scheduling is not real-time.
+- Do not commit raw health records, device serial numbers, credentials, private spreadsheet IDs, or OAuth secrets. Do not log raw health values. Use synthetic test fixtures in the public repository.
 
-## 合成資料驗收
-| 情境 | 通過條件 |
+## Synthetic-data test cases
+| Scenario | Expected outcome |
 |---|---|
-| 白天來源 A、晚上來源 B | 工作桶與睡眠列各自正確；缺裝置資料不推定來源 |
-| 夜間跨午夜、兩來源重疊 | 歸入起床日；同一段睡眠只計一次 |
-| 晚到連續心率、斷網或重啟 | 補到原工作時段；重跑不增列 |
-| 未授權或授權撤銷 | 停止讀取／對外同步；不擴大權限 |
-| HRV 缺值、沒有心率樣本 | 健康指標留空；不輸出壓力分數 |
-| API 回應逾時但已寫入 | 讀回確認，不盲目新增 |
-| 一般關閉、背景限制和強制停止 | 分開記結果；不把任何情況視為已驗證 |
+| Watch A during work, watch B during sleep | Correct work buckets and sleep rows; do not guess missing attribution. |
+| Sleep crosses midnight or overlaps across sources | Use the wake date; count the same sleep segment once. |
+| Late heart-rate data, network loss, or reboot | Update the original bucket after recovery; no duplicate rows. |
+| Permission is missing or revoked | Stop affected reads or outbound sync without broadening access. |
+| Missing HRV or heart-rate samples | Leave the relevant value blank; do not invent a stress score. |
+| An API times out after accepting a write | Read back before retrying; do not blindly append. |
+| App is closed, background execution is restricted, or Android force-stops it | Record each behavior separately; do not treat any scenario as verified before testing. |
 
-## 尚待確認
-兩支錶的實際型號、是否都能將資料同步到同一手機、Health Connect 的來源辨識、連續心率延遲與 HRV 可讀性。第一個驗收從合成資料開始，不需要提供任何健康截圖或實值。
+## Open questions
+Verify both watch models, whether both sync to the same phone, device attribution in each source, continuous heart-rate delays, and HRV availability. Start with synthetic data; no screenshots or real health samples are needed.
 
-## 參考
-- [Samsung Health 與 Health Connect](https://developer.samsung.com/health/health-connect-faq.html)
-- [Android 聚合與背景讀取](https://developer.android.com/health-and-fitness/health-connect/aggregate-data)
-- [Health Connect 裝置欄位](https://developer.android.com/reference/kotlin/androidx/health/connect/client/records/metadata/Metadata)
-- [Samsung Health 個人資料匯出](https://www.samsung.com/us/support/answer/ANS10001379/)（官方手動歷史來源）
-- [Samsung Health Sensor SDK](https://developer.samsung.com/health/sensor/guide/introduction.html)（手錶逐搏資料）
-- [Google Picker](https://developers.google.com/workspace/drive/picker/guides/desktop-mobile-picker#use_the_google_picker_with_android_apps)
+## References
+- [Samsung Health and Health Connect](https://developer.samsung.com/health/health-connect-faq.html)
+- [Samsung Health Data SDK: data types](https://developer.samsung.com/health/data/guide/features/data-types.html)
+- [Samsung Health Sensor SDK](https://developer.samsung.com/health/sensor/guide/introduction.html)
+- [Samsung Health personal data download](https://www.samsung.com/us/support/answer/ANS10001379/) (manual history export)
+- [Android Health Connect aggregation and background reads](https://developer.android.com/health-and-fitness/health-connect/aggregate-data)
+- [Health Connect record metadata](https://developer.android.com/reference/kotlin/androidx/health/connect/client/records/metadata/Metadata)
+- [Google Picker for Android](https://developers.google.com/workspace/drive/picker/guides/desktop-mobile-picker#use_the_google_picker_with_android_apps)
