@@ -10,6 +10,12 @@ Build an Android app that combines data from two Samsung Galaxy Watches used in 
 4. **PR 4: Samsung stress history and source validation (R2).** Test parsing and deduplication with synthetic archives. Keep automatic stress sync blocked unless a supported source can be verified.
 5. **PR 5: Wear OS IBI collection and HRV (R3).** Validate signal quality, battery impact, and offline recovery on one supported watch before testing two-watch rotation.
 
+## Android CI and APK delivery (required in PR 2)
+- Add a GitHub Actions workflow for pull requests, pushes to the default branch, and manual runs. Use the checked-in Gradle Wrapper, a pinned supported JDK, and the Android SDK versions declared by the project. Keep the default token read-only and do not run untrusted PR code with secrets.
+- Run `./gradlew :app:lintDebug :app:testDebugUnitTest :app:assembleDebug`. Fail the job if checks fail or the APK is missing. Upload the debug APK as a run artifact, with the commit SHA in the artifact name for traceability.
+- CI uses synthetic fixtures only. Do not embed real health data, spreadsheet IDs, OAuth credentials, or release signing keys in artifacts or logs. No Play Store deployment, signed release, or public GitHub Release is in scope.
+- Acceptance: a run on the implementation PR is green and its artifact can be downloaded and installed on a test device. Installation and background sync on the target phone are separate checks; a green build does not prove either.
+
 ## One sync pipeline, multiple sources
 - After initial setup and per-type consent, collect, backfill, and sync supported data automatically. No third-party sync app or daily manual measurements or exports. A measurement available only on demand does not meet the automation requirement.
 - **Phone path:** Galaxy Watch → Samsung Health → Health Connect → on-device summaries → private Google Sheet. If Samsung Health has records that did not reach Health Connect, evaluate the Samsung Health Data SDK as a fallback in the same app. Developer-mode tests do not establish production or long-term background access. Use one source per record; do not add overlapping totals from two sources.
