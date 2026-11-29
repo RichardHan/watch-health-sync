@@ -113,8 +113,15 @@ public final class MainActivity extends Activity {
     @Override protected void onActivityResult(int code, int result, Intent data) {
         super.onActivityResult(code, result, data);
         if (code != PICK) return;
-        if (result != RESULT_OK || data == null) { message("Sheet selection canceled."); return; }
-        try { selected(Identity.getAuthorizationClient(this).getAuthorizationResultFromIntent(data)); }
+        if (data == null) {
+            message("Google 選表流程已結束，未提供原因（Android result " + result + "）。尚未連結試算表。");
+            return;
+        }
+        try {
+            AuthorizationResult auth = Identity.getAuthorizationClient(this).getAuthorizationResultFromIntent(data);
+            if (result == RESULT_OK) selected(auth);
+            else message("Google 選表流程未完成（Android result " + result + "）。");
+        }
         catch (ApiException e) { authError(e); }
     }
     private void selected(AuthorizationResult result) {
@@ -132,12 +139,17 @@ public final class MainActivity extends Activity {
         SyncWorker.queue(this, 0);
     }
     private void authError(Exception e) {
-        String code = e instanceof ApiException api ? " (" + api.getStatusCode() + ")" : "";
-        message("Google setup failed" + code + ". Check Play services and the Android OAuth registration.");
+        if (e instanceof ApiException api) {
+            int code = api.getStatusCode();
+            String reason = com.google.android.gms.common.api.CommonStatusCodes.getStatusCodeString(code);
+            message("Google 授權未完成（" + code + " · " + reason + "）。");
+        } else {
+            message("Google 授權未完成，沒有收到錯誤碼。");
+        }
     }
     private void message(String message) {
         select.setEnabled(true);
         android.widget.Toast.makeText(this, message, android.widget.Toast.LENGTH_LONG).show();
-        if (!state.contains("file")) state.edit().putString("status", message).apply();
+        state.edit().putString("status", message).apply();
     }
 }
