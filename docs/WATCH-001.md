@@ -1,12 +1,12 @@
 # WATCH-001: Automatic Galaxy Watch health summaries
 
 ## Goal
-Build an Android app that combines data from two Samsung Galaxy Watches used in rotation with the same phone. No daily app launch or manual export. The first release covers work-hour summaries and nightly sleep. Write summaries only to a private Google Sheet selected by the user. Any AI access requires separate authorization.
+Build an Android app that combines data from two Samsung Galaxy Watches used in rotation with the same phone. No daily app launch or manual export. The primary release gate is automatic, verified delivery to a private Google Sheet selected by the user. The first release covers steps, work-hour heart rate, and nightly sleep. Any AI access requires separate authorization.
 
 ## Pull request roadmap
 1. **This PR: design and synthetic-data acceptance criteria.** No APK, external writes, or real health data.
-2. **PR 2: Android read-only prototype.** Preview steps, heart rate, and sleep through Health Connect. Verify both watch models, background read support, and device attribution. Run regressions using a fake connector.
-3. **PR 3: scheduled Sheets sync and optional backup (R1).** Use the minimum access needed for the user-selected destination. Test offline recovery, restart, and revoked permissions with synthetic data before enabling real exports.
+2. **PR 2: synthetic end-to-end Sheets prototype (R1).** Start with a fake health data source. After one-time file selection, an Android background job writes summaries to one private test spreadsheet, reads them back, and proves repeat runs do not create duplicate rows. No real health-data export in this PR.
+3. **PR 3: production-source and background sync validation (R1).** Connect Health Connect for steps, heart rate, and sleep. Verify both watch models, background reads, source attribution, offline recovery, and revoked permissions. Enable real exports only after explicit user configuration. CSV/Drive backup is optional follow-up, not a release gate.
 4. **PR 4: Samsung stress history and source validation (R2).** Test parsing and deduplication with synthetic archives. Keep automatic stress sync blocked unless a supported source can be verified.
 5. **PR 5: Wear OS IBI collection and HRV (R3).** Validate signal quality, battery impact, and offline recovery on one supported watch before testing two-watch rotation.
 
@@ -31,6 +31,11 @@ Build an Android app that combines data from two Samsung Galaxy Watches used in 
 - Request per-type and background-read permissions at setup. Use Google's per-file `drive.file` authorization for Sheets. Check uncertain writes before retrying and preserve manually entered columns. Stop writing after authorization is revoked; reconnection requires user action. Verify ordinary app closure separately from Android force-stop; scheduling is not real-time.
 - Do not commit raw health records, device serial numbers, credentials, private spreadsheet IDs, or OAuth secrets. Do not log raw health values. Use synthetic test fixtures in the public repository.
 
+## What is worth building after the first write
+1. **Reliable sync status:** Show last successful upload, last measurement time, record coverage by metric, and whether the issue is a missing reading, lost permission, offline queue, or a failed write.
+2. **One useful weekly view:** Separate configured work hours and sleep; compare this week with the prior week for work-hour heart rate, steps, and sleep duration. Show sample coverage, and distinguish missing values from zero. Keep source labels only when verified.
+3. **Later, after coverage is proven:** Add optional HRV on supported watches and a read-only AI view with separate authorization. Do not block automatic Sheets delivery on either. Keep native Samsung stress sync explicitly blocked until a supported source is verified.
+
 ## Synthetic-data test cases
 | Scenario | Expected outcome |
 |---|---|
@@ -40,6 +45,7 @@ Build an Android app that combines data from two Samsung Galaxy Watches used in 
 | Permission is missing or revoked | Stop affected reads or outbound sync without broadening access. |
 | Missing HRV or heart-rate samples | Leave the relevant value blank; do not invent a stress score. |
 | An API times out after accepting a write | Read back before retrying; do not blindly append. |
+| Background upload to a user-selected private test spreadsheet | Using synthetic data only, verify by reading the destination after a scheduled run while the app is not open. Run the same batch again and confirm exactly one row per date or work bucket. Verify a late record updates that row and manual columns remain unchanged. |
 | App is closed, background execution is restricted, or Android force-stops it | Record each behavior separately; do not treat any scenario as verified before testing. |
 
 ## Open questions
@@ -52,4 +58,7 @@ Verify both watch models, whether both sync to the same phone, device attributio
 - [Samsung Health personal data download](https://www.samsung.com/us/support/answer/ANS10001379/) (manual history export)
 - [Android Health Connect aggregation and background reads](https://developer.android.com/health-and-fitness/health-connect/aggregate-data)
 - [Health Connect record metadata](https://developer.android.com/reference/kotlin/androidx/health/connect/client/records/metadata/Metadata)
+- [Google Sheets API: scopes and per-file authorization](https://developers.google.com/workspace/sheets/api/scopes)
+- [Google Sheets API: update](https://developers.google.com/workspace/sheets/api/reference/rest/v4/spreadsheets.values/update) and [read back](https://developers.google.com/workspace/sheets/api/reference/rest/v4/spreadsheets.values/get)
+- [Android WorkManager: scheduling and constraints](https://developer.android.com/develop/background-work/background-tasks/persistent/getting-started/define-work)
 - [Google Picker for Android](https://developers.google.com/workspace/drive/picker/guides/desktop-mobile-picker#use_the_google_picker_with_android_apps)
