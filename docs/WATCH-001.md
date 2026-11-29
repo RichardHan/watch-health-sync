@@ -6,7 +6,9 @@ Android APK 在同一支手機接收兩支新舊 Galaxy Watch 輪戴時同步的
 ## PR 切分
 1. **本 PR：規格與合成資料驗收**。無 APK、無外部寫入、無真實資料。
 2. **PR 2：本機 APK 與 Health Connect 唯讀**。接步數、心率及睡眠，先顯示預覽；確認兩支錶的型號、背景讀取和來源欄位。以 fake connector 跑回歸。
-3. **PR 3：私人 Sheet 自動同步**。限本人挑選的檔案，使用最小權限；以合成資料測過離線、重啟及撤銷才開放真實資料出口。
+3. **PR 3：私人 Sheet 自動同步與自動備份（R1）**。限本人挑選的檔案，使用最小權限；以合成資料測過離線、重啟及撤銷才開放真實資料出口。
+4. **PR 4：三星壓力歷史回填與自動來源驗證（R2）**。先用合成匯出檔開發解析與去重；若無官方支援的自動讀取方式，維持自動需求受阻，不改用定期手動匯出。
+5. **PR 5：Wear OS 逐搏收集與 HRV（R3）**。先在一支支援錶測品質、耗電與離線補傳，再以兩支錶輪戴驗收。
 
 ## 自有同步：多來源，一條自動流程
 - **硬性要求**：初次安裝與逐類授權後，自動收、補、同步至同一份私人 Sheet。不依賴第三方健康同步 App、不要求每天開 App、量測或匯出檔案。若某項只能按需量測或手動匯出，不算已達成自動同步。
@@ -14,6 +16,13 @@ Android APK 在同一支手機接收兩支新舊 Galaxy Watch 輪戴時同步的
 - **手錶端選配**：只有需要新採集逐搏間隔（IBI）等手機端讀不到的訊號，才為支援的錶款加同專案的 Wear OS 模組，先在手錶端暫存，再送手機併入同一同步流程。先實測錶款、背景收集、耗電及斷線補傳；不保證全天無缺口。
 - **覆蓋範圍**：自動同步所有已授權且經驗證可讀的資料類型。第一批驗證步數、心率與睡眠；血氧、溫度等按錶款與來源逐項驗證。三星原生壓力分數未找到公開自動介面，狀態標「無公開自動來源」；HRV 可另記但不替代三星壓力。尚未確認的欄位不猜、不填 0。
 - **完成標準**：不開 App、不手動輸出，經過一個排程週期後 Sheet 可讀回，明確顯示最後成功時間、來源和缺資料的原因。若撤銷授權或手機強制停止而阻擋同步，標出要人工恢復的例外，不冒稱正常。
+
+## 功能需求與驗收
+| ID | 自家功能 | 驗收條件 |
+|---|---|---|
+| R1｜例行健康同步 | 初次授權後，排程讀取步數、心率、睡眠並寫往同一份私人 Google Sheet；自家 APK 支援結構化 CSV 匯出，以及選擇性自動備份至本人指定的私人 Drive。兩項出口分開授權，同步不依賴 CSV 或任何第三方 App。 | 手機日常關閉 App、斷網或重啟後，在可執行背景工作時能補同步並讀回；晚到資料更新原列，不重複；區分資料時間、最後成功時間、權限缺口與尚未同步。 |
+| R2｜三星原生壓力 | 保留原生分數、來源與時點；匯入本人已取得的 Samsung Health 匯出檔時，自動解析、驗證並去重，僅作一次性歷史回填。長期目標是官方介面自動抓新資料；目前未查到可用公開介面，標「受阻」。 | 有支援的歷史欄位才寫，未識別的版本不猜、不換算；重複匯入不重複計數。沒有已驗證自動來源就不宣稱 R2 已全自動，手動匯出也不是日常必要步驟。 |
+| R3｜逐搏間隔與 HRV | 自家 Wear OS 模組從支援錶款取得逐搏間隔（IBI），保存量測時段、來源與有效性，斷線先留在錶端，重連由手機接收；在手機算 HRV 趨勢並定期寫入私人 Sheet。原始逐搏資料預設只留本機，可由使用者另選匯出。 | 合成序列可驗證去重與 HRV 計算；實機驗證有效量測、背景限制、缺值、運動干擾、換錶與耗電。缺足夠有效逐搏資料留空，不用 BPM 推算 HRV、不把 HRV 寫成三星壓力。 |
 
 ## 資料與同步
 - 第一條路徑：Galaxy Watch → Samsung Health（手機）→ Health Connect → 本機摘要 → 使用者選定的 Google Sheet。備援讀取器及選配手錶端遵守上述來源規則。
@@ -41,4 +50,6 @@ Android APK 在同一支手機接收兩支新舊 Galaxy Watch 輪戴時同步的
 - [Samsung Health 與 Health Connect](https://developer.samsung.com/health/health-connect-faq.html)
 - [Android 聚合與背景讀取](https://developer.android.com/health-and-fitness/health-connect/aggregate-data)
 - [Health Connect 裝置欄位](https://developer.android.com/reference/kotlin/androidx/health/connect/client/records/metadata/Metadata)
+- [Samsung Health 個人資料匯出](https://www.samsung.com/us/support/answer/ANS10001379/)（官方手動歷史來源）
+- [Samsung Health Sensor SDK](https://developer.samsung.com/health/sensor/guide/introduction.html)（手錶逐搏資料）
 - [Google Picker](https://developers.google.com/workspace/drive/picker/guides/desktop-mobile-picker#use_the_google_picker_with_android_apps)
