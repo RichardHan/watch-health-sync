@@ -1,0 +1,23 @@
+plugins {
+    id 'com.android.application' version '9.5.0'
+}
+android {
+    namespace 'dev.watchhealth.sync'
+    compileSdk 37
+    defaultConfig {
+        applicationId 'dev.watchhealth.sync'
+        minSdk 31
+        targetSdk 36
+        versionCode 1
+        versionName '0.1'
+    }
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+}
+dependencies {
+    implementation 'androidx.work:work-runtime:2.12.0'
+    implementation 'com.google.android.gms:play-services-auth:22.0.0'
+    testImplementation 'junit:junit:4.13.2'
+}
