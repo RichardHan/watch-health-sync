@@ -42,8 +42,6 @@ def seed(preferences):
     shell("am", "force-stop", PACKAGE)
     if shell("pm", "clear", PACKAGE) != "Success":
         raise RuntimeError("Failed to reset app data")
-    if not preferences:
-        return
     root = ET.Element("map")
     for name, value in preferences.items():
         if isinstance(value, bool):
@@ -67,10 +65,8 @@ def verify_ui(expected_status, date_text, controls):
     while time.monotonic() < deadline:
         shell("uiautomator", "dump", "/sdcard/watch-gallery.xml")
         xml = adb("exec-out", "cat", "/sdcard/watch-gallery.xml")
-        nodes = [
-            node.attrib for node in ET.fromstring(xml).iter("node")
-            if node.get("package") == PACKAGE
-        ]
+        hierarchy = [node.attrib for node in ET.fromstring(xml).iter("node")]
+        nodes = [node for node in hierarchy if node.get("package") == PACKAGE]
         labels = {node.get("text"): node.get("enabled") for node in nodes}
         texts = {text.replace("\u202f", " ").replace("\xa0", " ") for text in labels}
         required = {
@@ -89,7 +85,10 @@ def verify_ui(expected_status, date_text, controls):
         ):
             return
         time.sleep(1)
-    raise RuntimeError(f"Expected {expected_status!r}, verified date and controls {controls}; saw {labels}")
+    windows = [(node.get("package"), node.get("text")) for node in hierarchy if node.get("text")]
+    print(shell("logcat", "-b", "crash", "-d", "-t", "30"), flush=True)
+    raise RuntimeError(f"Expected {expected_status!r}, verified date and controls {controls}; "
+                       f"saw app labels {labels} and visible text {windows}")
 
 
 def validate_png(data):
@@ -114,6 +113,9 @@ def main(apk, output):
     isolate()
     shell("wm", "size", "1080x2400")
     shell("wm", "density", "360")
+    shell("svc", "power", "stayon", "true")
+    shell("input", "keyevent", "KEYCODE_WAKEUP")
+    shell("wm", "dismiss-keyguard")
     adb("install", str(apk.resolve()))
     installed = shell("pm", "path", PACKAGE).removeprefix("package:")
     digest = hashlib.sha256(apk.read_bytes()).hexdigest()
@@ -146,8 +148,13 @@ def main(apk, output):
     ]
     output.mkdir()
     for slug, _, state, status, date, buttons in cases:
-        seed(state)
-        shell("am", "start", "-W", "-n", f"{PACKAGE}/.MainActivity")
+        if state:
+            seed(state)
+        launch = shell("am", "start", "-W", "-a", "android.intent.action.MAIN",
+                       "-c", "android.intent.category.LAUNCHER", "-n", f"{PACKAGE}/.MainActivity")
+        if "Status: ok" not in launch:
+            raise RuntimeError(f"Could not launch {slug}: {launch}")
+        print(f"Launched {slug}: {launch}", flush=True)
         verify_ui(status, date, buttons)
         screenshot = adb("exec-out", "screencap", "-p")
         validate_png(screenshot)
