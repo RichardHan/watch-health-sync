@@ -22,3 +22,46 @@ jobs:
           name: watch-health-sync-debug-${{ github.sha }}
           path: app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
+  screenshots:
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: watch-health-sync-debug-${{ github.sha }}
+          path: screenshot-input
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666"' | sudo tee /etc/udev/rules.d/99-kvm.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: Capture verified offline app states
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 35
+          target: default
+          arch: x86_64
+          profile: pixel_6
+          disable-animations: true
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none -timezone UTC
+          script: python3 .github/scripts/android-gallery.py screenshot-input/app-debug.apk screenshot-gallery
+      - name: Upload screenshot gallery
+        id: gallery
+        uses: actions/upload-artifact@v4
+        with:
+          name: watch-health-sync-screenshots-${{ github.sha }}
+          path: screenshot-gallery/
+          if-no-files-found: error
+      - name: Link the gallery in the run summary
+        env:
+          GALLERY_URL: ${{ steps.gallery.outputs.artifact-url }}
+        run: |
+          {
+            cat screenshot-gallery/summary.md
+            echo
+            echo "[Download the HTML and PNG gallery](${GALLERY_URL})"
+            echo
+            echo 'Sign in to GitHub to download, then unzip and open index.html.'
+          } >> "$GITHUB_STEP_SUMMARY"
