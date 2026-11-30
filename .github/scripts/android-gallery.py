@@ -146,7 +146,7 @@ def main(apk, output):
         ("reconnect", "Sync paused · authorization required", {**paused, "status": reauth},
          reauth, "Never", (True, False, False)),
         ("verified", "Verified sync · sample metrics", {**linked, "status": verified, "verified": 946771200000},
-         verified, "Jan 2, 2000, 12:00:00 AM", (False, True, True)),
+         verified, "Jan 2, 2000 12:00:00 AM", (False, True, True)),
     ]
     output.mkdir()
     for slug, _, state, status, date, buttons in cases:
