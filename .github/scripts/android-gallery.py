@@ -110,9 +110,9 @@ def validate_png(data):
 def main(apk, output):
     if shell("getprop", "ro.kernel.qemu") != "1" or shell("getprop", "ro.build.version.sdk") != "35":
         raise RuntimeError("Expected an API 35 Android emulator")
+    # System launcher errors must not cover the foreground app during capture.
+    shell("settings", "put", "global", "hide_error_dialogs", "1")
     isolate()
-    shell("wm", "size", "1080x2400")
-    shell("wm", "density", "360")
     shell("svc", "power", "stayon", "true")
     shell("input", "keyevent", "KEYCODE_WAKEUP")
     shell("wm", "dismiss-keyguard")
@@ -125,6 +125,7 @@ def main(apk, output):
     linked = {"file": "watch_gallery_synthetic_only"}
     paused = {**linked, "paused": True}
     picker_error = "Google 授權未完成，沒有收到錯誤碼。"
+    picker_closed = "Google 選表流程已結束，未提供原因（Android result 0）。尚未連結試算表。"
     reauth = "Google authorization required. Select your sheet again."
     queued = "Queued · waiting for network or scheduler"
     delayed = "Queued · close the app for the background test"
@@ -135,7 +136,8 @@ def main(apk, output):
         ("first-launch", "First launch · no sheet selected", {}, FIRST, "Never", (True, False, False)),
         ("picker-error", "Google authorization error", {"status": picker_error},
          picker_error, "Never", (True, False, False)),
-        ("connected", "Sheet selected · no verified sync", linked, FIRST, "Never", (False, True, True)),
+        ("picker-closed", "Google Picker closed · no sheet confirmed", {"status": picker_closed},
+         picker_closed, "Never", (True, False, False)),
         ("queued", "Manual sync queued", {**linked, "status": queued}, queued, "Never", (False, True, True)),
         ("delayed", "Background test queued", {**linked, "status": delayed},
          delayed, "Never", (False, True, True)),
