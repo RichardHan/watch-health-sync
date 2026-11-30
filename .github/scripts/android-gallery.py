@@ -53,10 +53,13 @@ def seed(preferences):
         else:
             ET.SubElement(root, "string", name=name).text = value
     shell("run-as", PACKAGE, "mkdir", "-p", "shared_prefs")
+    fixture = ET.tostring(root, encoding="utf-8", xml_declaration=True)
     adb(
-        "exec-in", "run-as", PACKAGE, "sh", "-c",
-        "'cat > shared_prefs/sync.xml'", data=ET.tostring(root, encoding="utf-8")
+        "shell", "-T", f"run-as {PACKAGE} sh -c 'cat > shared_prefs/sync.xml'",
+        data=fixture,
     )
+    if adb("exec-out", "run-as", PACKAGE, "cat", "shared_prefs/sync.xml") != fixture:
+        raise RuntimeError("Emulator did not persist the synthetic preferences")
 
 
 def verify_ui(expected_status, date_text, controls):
