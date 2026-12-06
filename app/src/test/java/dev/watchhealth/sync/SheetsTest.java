@@ -56,6 +56,30 @@ public class SheetsTest {
         assertEquals(7, server.getRequestCount());
     }
 
+    @Test public void realSyncUsesItsOwnTabAndNeverWritesToASharedFile() throws Exception {
+        var row = LiveRows.daily(LocalDate.of(2026, 12, 5), 100L, List.of(72L), 60L);
+        reply("{\"ownedByMe\":true,\"shared\":true}");
+        assertThrows(IllegalStateException.class, () -> sheets.syncWatch("real-demo", List.of(row)));
+        assertEquals(1, server.getRequestCount());
+        server.takeRequest();
+
+        reply("{\"ownedByMe\":true,\"shared\":false,\"trashed\":false}");
+        reply("{\"sheets\":[{\"properties\":{\"title\":\"Watch summaries\",\"sheetId\":4,\"gridProperties\":{\"rowCount\":1000}}}]}");
+        reply("{}");
+        reply("{}");
+        reply(new JSONObject().put("values", new JSONArray(List.of(Summaries.HEADER, row))).toString());
+        sheets.syncWatch("real-demo", List.of(row));
+        assertEquals(6, server.getRequestCount());
+        server.takeRequest();
+        server.takeRequest();
+        var read = server.takeRequest();
+        assertTrue(String.join("/", read.getRequestUrl().pathSegments()).contains("'Watch summaries'!A:H"));
+        var write = server.takeRequest();
+        var data = new JSONObject(write.getBody().readUtf8()).getJSONArray("data");
+        assertEquals("'Watch summaries'!A2:H2", data.getJSONObject(1).getString("range"));
+        assertFalse(data.toString().contains("Synthetic summaries"));
+    }
+
     @Test public void sharedFileAndUnverifiedWriteCannotSucceed() {
         reply("{\"ownedByMe\":true,\"shared\":true}");
         assertThrows(IllegalStateException.class, () -> sheets.sync("demo", fixtures));
