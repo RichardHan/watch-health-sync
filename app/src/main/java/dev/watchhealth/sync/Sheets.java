@@ -65,11 +65,19 @@ final class Sheets {
     }
 
     void sync(String file, List<List<String>> desired) throws IOException, JSONException {
+        sync(file, desired, TAB);
+    }
+
+    void syncWatch(String file, List<List<String>> desired) throws IOException, JSONException {
+        sync(file, desired, "Watch summaries");
+    }
+
+    private void sync(String file, List<List<String>> desired, String tabName) throws IOException, JSONException {
         String id = URLEncoder.encode(file, "UTF-8");
         JSONObject info = request(files + "/" + id
                 + "?fields=ownedByMe,shared,trashed", null);
         if (!info.optBoolean("ownedByMe") || info.optBoolean("shared", true) || info.optBoolean("trashed"))
-            throw new IllegalStateException("Choose an owner-only private test sheet");
+            throw new IllegalStateException("Choose an owner-only private sheet");
         String book = spreadsheets + "/" + id;
         JSONObject metadata = request(book + "?fields=sheets(properties(sheetId,title,gridProperties(rowCount)))", null);
         JSONArray tabs = metadata.getJSONArray("sheets");
@@ -77,19 +85,19 @@ final class Sheets {
         int sheetId = -1;
         for (int i = 0; i < tabs.length(); i++) {
             JSONObject properties = tabs.getJSONObject(i).getJSONObject("properties");
-            if (TAB.equals(properties.getString("title"))) {
+            if (tabName.equals(properties.getString("title"))) {
                 sheetId = properties.getInt("sheetId");
                 capacity = properties.getJSONObject("gridProperties").getInt("rowCount");
                 break;
             }
         }
         if (capacity == 0) {
-            JSONObject tab = new JSONObject().put("properties", new JSONObject().put("title", TAB));
+            JSONObject tab = new JSONObject().put("properties", new JSONObject().put("title", tabName));
             request(book + ":batchUpdate", new JSONObject().put("requests",
                     new JSONArray().put(new JSONObject().put("addSheet", tab))));
         }
         String url = book + "/values";
-        Map<Integer, List<String>> updates = Summaries.changes(read(url), desired);
+        Map<Integer, List<String>> updates = Summaries.changes(read(url, tabName), desired);
         if (updates.isEmpty()) return;
         int lastRow = Collections.max(updates.keySet());
         if (sheetId >= 0 && lastRow > capacity) {
@@ -105,18 +113,18 @@ final class Sheets {
             if (row > 1) {
                 for (int i = 4; i < cells.length(); i++) {
                     String metric = cells.getString(i);
-                    if (!metric.isEmpty()) cells.put(i, Integer.parseInt(metric));
+                    if (!metric.isEmpty()) cells.put(i, Long.parseLong(metric));
                 }
             }
-            data.put(new JSONObject().put("range", "'" + TAB + "'!A" + row + ":H" + row)
+            data.put(new JSONObject().put("range", "'" + tabName + "'!A" + row + ":H" + row)
                     .put("values", new JSONArray().put(cells)));
         }
         request(url + ":batchUpdate", new JSONObject().put("valueInputOption", "RAW").put("data", data));
-        if (!Summaries.changes(read(url), desired).isEmpty()) throw new IOException("Readback mismatch");
+        if (!Summaries.changes(read(url, tabName), desired).isEmpty()) throw new IOException("Readback mismatch");
     }
 
-    private List<List<String>> read(String url) throws IOException, JSONException {
-        String range = URLEncoder.encode("'" + TAB + "'!A:H", "UTF-8").replace("+", "%20");
+    private List<List<String>> read(String url, String tabName) throws IOException, JSONException {
+        String range = URLEncoder.encode("'" + tabName + "'!A:H", "UTF-8").replace("+", "%20");
         JSONArray values = request(url + "/" + range + "?valueRenderOption=UNFORMATTED_VALUE", null)
                 .optJSONArray("values");
         List<List<String>> rows = new ArrayList<>();
