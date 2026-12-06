@@ -26,9 +26,10 @@ public final class MainActivity extends ComponentActivity {
     private static final int PICK = 101, PICK_REAL = 102;
     private static final int INK = Color.rgb(26, 48, 50);
     private LinearLayout content;
-    private TextView status, realStatus;
+    private TextView status, realStatus, previewStatus;
     private Button realAllow, realSelect, realRun, realStop;
     private Runnable requestHealth;
+    private Button previewButton;
     private Button select, run, delayed;
     private SharedPreferences state;
     private final SharedPreferences.OnSharedPreferenceChangeListener listener = (prefs, key) -> render();
@@ -49,13 +50,19 @@ public final class MainActivity extends ComponentActivity {
         scroll.addView(content);
         setContentView(scroll);
         state = SyncWorker.prefs(this);
-        label("Watch Health Sync", 30);
-        requestHealth = WatchHealth.register(this, () -> {
+        label(getApplicationInfo().loadLabel(getPackageManager()).toString(), 30);
+        Runnable foreground = WatchHealth.register(this, false, this::previewHealth);
+        requestHealth = WatchHealth.register(this, true, () -> {
             state.edit().putString("realStatus", "If permissions were granted, choose your private health spreadsheet next.").apply();
             render();
         });
         label("Real watch data", 21);
         label("Reads Samsung Health steps, heart rate and sleep from Health Connect. Sync is off until you select a separate private spreadsheet. Use a personal Google OAuth project only.", 16);
+        previewButton = button("Preview real data on this phone", v -> {
+            if (WatchHealth.available(this)) foreground.run();
+            else previewStatus.setText("Health Connect is not available.");
+        });
+        previewStatus = label("Preview stays on this phone. No Google sign-in or background access needed.", 15);
         realAllow = button("1. Allow Health Connect access", v -> {
             if (WatchHealth.available(this)) requestHealth.run();
             else state.edit().putString("realStatus", "Health Connect is not available on this phone.").apply();
@@ -123,6 +130,38 @@ public final class MainActivity extends ComponentActivity {
         status.setText(state.getString("status", "Waiting for sheet selection") + "\nLast verified sync: "
                 + (verified == 0 ? "Never" : DateFormat.getDateTimeInstance().format(new Date(verified))));
     }
+    private void previewHealth() {
+        if (isDestroyed() || isFinishing()) return;
+        previewButton.setEnabled(false);
+        previewStatus.setText("Reading the last three complete Taipei days…");
+        new Thread(() -> {
+            String summary;
+            try {
+                List<List<String>> rows = WatchHealth.completedDays(
+                        getApplicationContext(), LocalDate.now(SyncWorker.TAIPEI), false);
+                StringBuilder view = new StringBuilder("Samsung Health · local preview");
+                for (List<String> row : rows) {
+                    view.append("\n").append(row.get(2), 0, 10)
+                            .append(" · steps ").append(shown(row.get(4)))
+                            .append(" · heart rate (median bpm) ").append(shown(row.get(5)))
+                            .append(" · sleep (min) ").append(shown(row.get(7)));
+                }
+                summary = rows.isEmpty()
+                        ? "No Samsung Health data for the last three complete Taipei days. Check Samsung Health write permissions in Health Connect."
+                        : view.toString();
+            } catch (RuntimeException e) {
+                summary = "Could not read Samsung Health. Check that steps, heart rate and sleep are allowed in Health Connect.";
+            }
+            String result = summary;
+            runOnUiThread(() -> {
+                if (isDestroyed() || isFinishing()) return;
+                previewStatus.setText(result);
+                previewButton.setEnabled(true);
+            });
+        }, "health-local-preview").start();
+    }
+    private static String shown(String value) { return value.isEmpty() ? "—" : value; }
+
     private void confirmReal() {
         new AlertDialog.Builder(this)
                 .setTitle("Use a personal Google project")

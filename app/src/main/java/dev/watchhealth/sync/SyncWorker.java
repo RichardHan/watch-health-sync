@@ -120,7 +120,7 @@ public final class SyncWorker extends Worker {
         }
         try {
             LocalDate today = LocalDate.now(TAIPEI);
-            List<List<String>> daily = WatchHealth.completedDays(context, today);
+            List<List<String>> daily = WatchHealth.completedDays(context, today, true);
             if (daily.isEmpty()) return realMessage(state,
                     "No Samsung Health data for the last three completed days; nothing exported. Check Samsung Health write permissions and open Samsung Health once.", Result.success());
             AuthorizationResult auth = Tasks.await(Identity.getAuthorizationClient(context)

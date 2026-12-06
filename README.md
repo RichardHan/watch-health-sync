@@ -37,3 +37,13 @@ Use JDK 17, platform `platforms;android-37.0` and Build Tools 37.0.0.
 ```
 
 The debug APK is written to `app/build/outputs/apk/debug/app-debug.apk`. GitHub Actions runs the same checks for PRs, pushes to main, and manual runs from the default branch after merge.
+
+### Installing the debug preview alongside an older APK
+
+This branch's debug APK is **Watch Health Preview** (`dev.watchhealth.sync.preview`).
+It does not replace `dev.watchhealth.sync` or inherit its settings or permissions.
+Choose **Preview real data on this phone** to check the preceding three complete
+Taipei days without Google sign-in, background permission, or a spreadsheet write.
+Set up Sheets only through an OAuth project you personally manage. Register the
+preview package and the SHA-1 of the exact APK certificate. Hosted CI debug keys
+may change between builds; a stable signer is needed for in-place preview updates.

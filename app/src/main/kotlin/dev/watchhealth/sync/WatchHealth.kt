@@ -28,11 +28,11 @@ object WatchHealth {
     private val permissions = base + HealthPermission.PERMISSION_READ_HEALTH_DATA_IN_BACKGROUND
 
     @JvmStatic
-    fun register(activity: ComponentActivity, result: Runnable): Runnable {
+    fun register(activity: ComponentActivity, background: Boolean, result: Runnable): Runnable {
         val launcher = activity.registerForActivityResult(
             PermissionController.createRequestPermissionResultContract()
         ) { result.run() }
-        return Runnable { launcher.launch(permissions) }
+        return Runnable { launcher.launch(if (background) permissions else base) }
     }
 
     @JvmStatic
@@ -56,10 +56,13 @@ object WatchHealth {
     }
 
     @JvmStatic
-    fun completedDays(context: Context, today: LocalDate): List<List<String>> = runBlocking {
+    fun completedDays(context: Context, today: LocalDate, background: Boolean): List<List<String>> = runBlocking {
         check(available(context)) { "Health Connect is unavailable" }
         val client = HealthConnectClient.getOrCreate(context)
-        checkPermission(client)
+        if (background) checkPermission(client)
+        else check(client.permissionController.getGrantedPermissions().containsAll(base)) {
+            "Allow steps, heart rate and sleep in Health Connect to preview"
+        }
         (3 downTo 1).mapNotNull { age ->
             val day = today.minusDays(age.toLong())
             val start = day.atStartOfDay(SyncWorker.TAIPEI).toInstant()

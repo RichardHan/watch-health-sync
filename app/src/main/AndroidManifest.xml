@@ -7,7 +7,7 @@
     <queries>
         <package android:name="com.google.android.apps.healthdata"/>
     </queries>
-    <application android:label="Watch Health Sync" android:allowBackup="false"
+    <application android:label="${watchAppLabel}" android:allowBackup="false"
         android:theme="@android:style/Theme.Material.Light.NoActionBar">
         <activity android:name=".HealthPrivacyActivity" android:exported="true">
             <intent-filter>
