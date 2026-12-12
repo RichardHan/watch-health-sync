@@ -140,10 +140,16 @@ object WatchHealth {
             ascendingOrder = true, pageSize = pageSize, pageToken = token
         )
 
-    private fun startOf(record: Record): Instant? = when (record) {
-        is IntervalRecord -> record.startTime
-        is InstantRecord -> record.time
-        else -> null
+    // Interval and instant record interfaces are internal to the library; every record has one getter.
+    private fun startOf(record: Record): Instant? {
+        val methods = record.javaClass.methods
+        val getter = methods.firstOrNull { it.name == "getStartTime" && it.parameterCount == 0 }
+            ?: methods.firstOrNull { it.name == "getTime" && it.parameterCount == 0 }
+        return try {
+            getter?.invoke(record) as? Instant
+        } catch (e: ReflectiveOperationException) {
+            null
+        }
     }
 
     private fun day(instant: Instant): LocalDate = instant.atZone(SyncWorker.TAIPEI).toLocalDate()
