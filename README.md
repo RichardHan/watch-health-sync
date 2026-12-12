@@ -20,13 +20,13 @@ An Android app for syncing Galaxy Watch summaries from Samsung Health via Health
 
 ## Google setup for live testing
 
-In a Google Cloud project you control, enable the Google Sheets, Drive and Google Picker APIs. Configure the OAuth consent screen with the per-file `https://www.googleapis.com/auth/drive.file` scope and add your account as a test user if the app is in external testing. Create an **Android OAuth client** for package `dev.watchhealth.sync` and the SHA-1 of the certificate signing the exact APK you install. No client secret or spreadsheet ID belongs in the app. Find the APK certificate with Android SDK Build Tools:
+In a Google Cloud project you control, enable the Google Sheets, Drive and Google Picker APIs. Configure the OAuth consent screen with the per-file `https://www.googleapis.com/auth/drive.file` scope and add your account as a test user if the app is in external testing. Create an **Android OAuth client** for the package and SHA-1 of the exact APK you install. Debug and CI APKs are **Watch Health Preview** with package `dev.watchhealth.sync.preview`; release builds use `dev.watchhealth.sync`. The app shows the installed package name and SHA-1 under **Real watch data**, with a **Copy package and SHA-1** button. Each CI run signs with a new debug key, so a newly installed CI APK needs its SHA-1 registered again (add another Android client). No client secret or spreadsheet ID belongs in the app. Find the APK certificate with Android SDK Build Tools:
 
 ```sh
 apksigner verify --print-certs app-debug.apk
 ```
 
-If authorization fails, check this registration, the selected Google account and Google Play services. The worker only writes to an owner-only spreadsheet. A shared or trashed destination pauses writes. Restore access and pick the sheet again to resume. See [Android authorization](https://developer.android.com/identity/authorization) and [Google Picker for Android](https://developers.google.com/workspace/drive/picker/guides/desktop-mobile-picker).
+If authorization fails with `8 · INTERNAL_ERROR` or `10 · DEVELOPER_ERROR`, check this registration first, the selected Google account and Google Play services. The worker only writes to an owner-only spreadsheet. A shared or trashed destination pauses writes. Restore access and pick the sheet again to resume. See [Android authorization](https://developer.android.com/identity/authorization) and [Google Picker for Android](https://developers.google.com/workspace/drive/picker/guides/desktop-mobile-picker).
 
 ## Build
 
