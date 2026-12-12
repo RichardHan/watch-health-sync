@@ -13,6 +13,7 @@ import com.google.android.gms.tasks.Tasks;
 import java.io.IOException;
 import java.time.LocalDate;
 import java.time.ZoneId;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.TimeUnit;
@@ -42,11 +43,27 @@ public final class SyncWorker extends Worker {
                 new PeriodicWorkRequest.Builder(SyncWorker.class, 24, TimeUnit.HOURS)
                         .setInitialDelay(24, TimeUnit.HOURS).setConstraints(network()).build());
     }
+    /** Every 15 minutes, the shortest interval Android's WorkManager allows. */
     static void scheduleReal(Context context) {
-        WorkManager.getInstance(context).enqueueUniquePeriodicWork("watch-real-daily",
-                ExistingPeriodicWorkPolicy.KEEP, new PeriodicWorkRequest.Builder(SyncWorker.class, 24, TimeUnit.HOURS)
+        WorkManager work = WorkManager.getInstance(context);
+        work.cancelUniqueWork("watch-real-daily");
+        work.enqueueUniquePeriodicWork("watch-real-15m", ExistingPeriodicWorkPolicy.KEEP,
+                new PeriodicWorkRequest.Builder(SyncWorker.class, 15, TimeUnit.MINUTES)
                         .setInputData(new Data.Builder().putBoolean("real", true).build())
-                        .setInitialDelay(24, TimeUnit.HOURS).setConstraints(network()).build());
+                        .setConstraints(network()).build());
+    }
+
+    /** Next slice of a long history backfill, right after this one. */
+    static void continueReal(Context context) {
+        WorkManager.getInstance(context).enqueueUniqueWork("watch-real-continue", ExistingWorkPolicy.APPEND_OR_REPLACE,
+                new OneTimeWorkRequest.Builder(SyncWorker.class)
+                        .setInputData(new Data.Builder().putBoolean("real", true).build())
+                        .setConstraints(network()).build());
+    }
+
+    /** Forget backfill progress so the next real sync starts again from the oldest readable day. */
+    static void resetBackfill(SharedPreferences.Editor edit) {
+        edit.remove("bfStart").remove("bfNext").remove("bfHistory").remove("bfWeekly");
     }
 
     static void queueReal(Context context) {
@@ -58,10 +75,15 @@ public final class SyncWorker extends Worker {
     }
 
     static void stopReal(Context context) {
-        prefs(context).edit().putBoolean("realEnabled", false).remove("realFile").remove("realVerified")
-                .putString("realStatus", "Real sync is off").apply();
-        WorkManager.getInstance(context).cancelUniqueWork("watch-real-now");
-        WorkManager.getInstance(context).cancelUniqueWork("watch-real-daily");
+        SharedPreferences.Editor edit = prefs(context).edit().putBoolean("realEnabled", false).remove("realFile")
+                .remove("realVerified").putString("realStatus", "Real sync is off");
+        resetBackfill(edit);
+        edit.apply();
+        WorkManager work = WorkManager.getInstance(context);
+        work.cancelUniqueWork("watch-real-now");
+        work.cancelUniqueWork("watch-real-daily");
+        work.cancelUniqueWork("watch-real-15m");
+        work.cancelUniqueWork("watch-real-continue");
     }
 
     static void queue(Context context, int delayMinutes) {
@@ -110,6 +132,19 @@ public final class SyncWorker extends Worker {
         state.edit().putString("status", "Connection or verification failed · retry scheduled").apply();
         return Result.retry();
     }
+    private static final long BUDGET_MS = 6 * 60_000L;
+    private static final long WEEKLY_REFRESH_MS = 6 * 60 * 60_000L;
+
+    private boolean stillSelected(SharedPreferences state, String file) {
+        return !isStopped() && state.getBoolean("realEnabled", false) && file.equals(state.getString("realFile", ""));
+    }
+
+    /**
+     * Writes every readable day from the oldest record to today, a month at a time, saving progress
+     * after each verified write. Once caught up, each run rewrites today and yesterday (and the last
+     * week every six hours, for late watch syncs). Rows are keyed by date, so a day is updated in
+     * place and never duplicated.
+     */
     private Result syncReal() {
         Context context = getApplicationContext();
         SharedPreferences state = prefs(context);
@@ -118,29 +153,74 @@ public final class SyncWorker extends Worker {
         if (file.equals(state.getString("file", ""))) {
             return realMessage(state, "Use a separate private sheet for real health data.", Result.failure());
         }
+        long started = android.os.SystemClock.elapsedRealtime();
         try {
-            LocalDate today = LocalDate.now(TAIPEI);
-            List<List<String>> daily = WatchHealth.completedDays(context, today, true);
-            if (daily.isEmpty()) return realMessage(state,
-                    "No Samsung Health data for the last three completed days; nothing exported. Check Samsung Health write permissions and open Samsung Health once.", Result.success());
+            WatchHealth.checkPermission(context);
             AuthorizationResult auth = Tasks.await(Identity.getAuthorizationClient(context)
                     .authorize(request(false)), 45, TimeUnit.SECONDS);
             if (auth.hasResolution() || auth.getAccessToken() == null)
                 return realMessage(state, "Google authorization required. Select your private health sheet again.", Result.failure());
-            WatchHealth.checkPermission(context);
-            if (isStopped() || !state.getBoolean("realEnabled", false)
-                    || !file.equals(state.getString("realFile", ""))) return Result.success();
-            new Sheets(auth.getAccessToken()).syncWatch(file, daily);
-            if (state.getBoolean("realEnabled", false) && file.equals(state.getString("realFile", ""))) {
-                state.edit().putLong("realVerified", System.currentTimeMillis())
-                        .putString("realStatus", "Verified " + daily.size() + " real daily summaries in Watch summaries").apply();
+            SheetBook book = new SheetBook(auth.getAccessToken());
+            LocalDate today = LocalDate.now(TAIPEI);
+
+            boolean history = WatchHealth.historyGranted(context);
+            if (!state.contains("bfNext") || (history && !state.getBoolean("bfHistory", false))) {
+                LocalDate earliest = WatchHealth.earliestDay(context);
+                if (earliest == null) return realMessage(state,
+                        "Health Connect 裡沒有可讀的資料。請確認 Samsung Health 已允許寫入 Health Connect，並開啟一次 Samsung Health。", Result.success());
+                state.edit().putString("bfStart", earliest.toString()).putString("bfNext", earliest.toString())
+                        .putBoolean("bfHistory", history).apply();
             }
-            return Result.success();
+            LocalDate first = LocalDate.parse(state.getString("bfStart", today.toString()));
+            LocalDate next = LocalDate.parse(state.getString("bfNext", today.toString()));
+            boolean weekly = System.currentTimeMillis() - state.getLong("bfWeekly", 0) > WEEKLY_REFRESH_MS;
+            LocalDate refresh = today.minusDays(weekly ? 6 : 1);
+            LocalDate cursor = next.isBefore(refresh) ? next : refresh;
+            if (cursor.isBefore(first)) cursor = first;
+            boolean backfilling = next.isBefore(refresh);
+
+            List<List<String>> daily = new ArrayList<>();
+            List<List<String>> events = new ArrayList<>();
+            int pending = 0;
+            while (!cursor.isAfter(today)) {
+                if (!stillSelected(state, file)) return Result.success();
+                LocalDate to = cursor.plusDays(30);
+                if (to.isAfter(today)) to = today;
+                HealthBatch batch = WatchHealth.collect(context, cursor, to, today);
+                daily.addAll(batch.daily);
+                events.addAll(batch.events);
+                pending += (int) (to.toEpochDay() - cursor.toEpochDay()) + 1;
+                cursor = to.plusDays(1);
+                boolean timeUp = android.os.SystemClock.elapsedRealtime() - started > BUDGET_MS;
+                if (pending >= 366 || cursor.isAfter(today) || timeUp) {
+                    if (!stillSelected(state, file)) return Result.success();
+                    book.sync(file, HealthTables.tabs(daily, events));
+                    SharedPreferences.Editor edit = state.edit().putString("bfNext", cursor.toString());
+                    if (cursor.isAfter(today)) {
+                        edit.putLong("realVerified", System.currentTimeMillis());
+                        if (weekly) edit.putLong("bfWeekly", System.currentTimeMillis());
+                    } else {
+                        edit.putString("realStatus", "正在補歷史資料：已寫到 " + cursor.minusDays(1) + "，會自動繼續");
+                    }
+                    edit.apply();
+                    daily.clear();
+                    events.clear();
+                    pending = 0;
+                    if (timeUp) break;
+                }
+            }
+            if (!cursor.isAfter(today)) {
+                continueReal(context);
+                return Result.success();
+            }
+            return realMessage(state, (backfilling ? "歷史資料補完。" : "") + "Daily 分頁從 " + first + " 寫到 " + today
+                    + (history ? "" : "（沒有允許讀取過去資料，只到 Health Connect 允許的 30 天）"), Result.success());
         } catch (Sheets.HttpError error) {
             if (error.status != 408 && error.status != 429 && error.status < 500)
                 return realMessage(state, "Google rejected the request (HTTP " + error.status + "). Check the private sheet and authorization.", Result.failure());
         } catch (IllegalStateException | SecurityException error) {
-            return realMessage(state, "Review Health Connect permissions and the owner-only private sheet. No further export was attempted.", Result.failure());
+            return realMessage(state, "Review Health Connect permissions and the owner-only private sheet. No further export was attempted."
+                    + (error.getMessage() == null ? "" : " (" + error.getMessage() + ")"), Result.failure());
         } catch (ExecutionException error) {
             if (!(error.getCause() instanceof ApiException api) || api.getStatusCode() != 7)
                 return realMessage(state, "Google authorization failed. Reconnect your private health sheet.", Result.failure());
@@ -151,8 +231,9 @@ public final class SyncWorker extends Worker {
             return Result.retry();
         } catch (TimeoutException | IOException error) {
             // A retry reads existing Sheet keys before attempting another write.
-        } catch (RuntimeException error) {
-            return realMessage(state, "Health Connect could not read data. Check Samsung Health and try again.", Result.failure());
+        } catch (Exception error) {
+            // Health Connect read limits or a temporary service error: progress is kept, try again later.
+            return realMessage(state, "Health Connect 暫時無法讀取，稍後自動重試。已寫入的進度會保留。", Result.retry());
         }
         return realMessage(state, "Real sync waiting for a retry", Result.retry());
     }

@@ -5,68 +5,484 @@ import androidx.activity.ComponentActivity
 import androidx.health.connect.client.HealthConnectClient
 import androidx.health.connect.client.HealthConnectFeatures
 import androidx.health.connect.client.PermissionController
+import androidx.health.connect.client.aggregate.AggregateMetric
 import androidx.health.connect.client.permission.HealthPermission
-import androidx.health.connect.client.records.HeartRateRecord
-import androidx.health.connect.client.records.SleepSessionRecord
-import androidx.health.connect.client.records.StepsRecord
+import androidx.health.connect.client.records.*
 import androidx.health.connect.client.records.metadata.DataOrigin
+import androidx.health.connect.client.request.AggregateGroupByDurationRequest
 import androidx.health.connect.client.request.AggregateRequest
 import androidx.health.connect.client.request.ReadRecordsRequest
 import androidx.health.connect.client.time.TimeRangeFilter
 import kotlinx.coroutines.runBlocking
+import java.lang.reflect.Modifier
+import java.math.BigDecimal
+import java.math.RoundingMode
+import java.time.Duration
+import java.time.Instant
 import java.time.LocalDate
+import java.time.format.DateTimeFormatter
+import kotlin.coroutines.cancellation.CancellationException
+import kotlin.reflect.KClass
 
-/** Read Samsung Health content only, and keep raw samples on the device. */
+/** Daily rows and event rows for one date range, ready for [HealthTables.tabs]. */
+class HealthBatch(@JvmField val daily: List<List<String>>, @JvmField val events: List<List<String>>)
+
+/**
+ * Reads Health Connect. The local 3-day preview keeps to Samsung Health; real sync reads every
+ * type below from every app, letting Health Connect's app priority remove duplicates in totals.
+ */
 object WatchHealth {
     private const val SAMSUNG = "com.sec.android.app.shealth"
     private val origin = setOf(DataOrigin(SAMSUNG))
+    private val FLOOR: LocalDate = LocalDate.of(2010, 1, 1)
+    private val TIME: DateTimeFormatter = DateTimeFormatter.ofPattern("yyyy-MM-dd'T'HH:mm:ssXXX")
     private val base = setOf(
         HealthPermission.getReadPermission(StepsRecord::class),
         HealthPermission.getReadPermission(HeartRateRecord::class),
         HealthPermission.getReadPermission(SleepSessionRecord::class),
     )
-    private val permissions = base + HealthPermission.PERMISSION_READ_HEALTH_DATA_IN_BACKGROUND
+
+    /**
+     * Every type real sync reads. Left out on purpose: reproductive and sexual health, and
+     * exercise routes (GPS location).
+     */
+    private val types: List<Pair<KClass<out Record>, String>> = listOf(
+        StepsRecord::class to "步數",
+        DistanceRecord::class to "距離",
+        FloorsClimbedRecord::class to "爬樓層",
+        ElevationGainedRecord::class to "爬升高度",
+        ActiveCaloriesBurnedRecord::class to "活動熱量",
+        TotalCaloriesBurnedRecord::class to "總消耗熱量",
+        BasalMetabolicRateRecord::class to "基礎代謝",
+        HeartRateRecord::class to "心率",
+        RestingHeartRateRecord::class to "靜止心率",
+        HeartRateVariabilityRmssdRecord::class to "心率變異 HRV",
+        OxygenSaturationRecord::class to "血氧",
+        RespiratoryRateRecord::class to "呼吸速率",
+        SleepSessionRecord::class to "睡眠（含分期）",
+        ExerciseSessionRecord::class to "運動",
+        SpeedRecord::class to "速度",
+        PowerRecord::class to "功率",
+        StepsCadenceRecord::class to "步頻",
+        CyclingPedalingCadenceRecord::class to "踏頻",
+        WheelchairPushesRecord::class to "輪椅推行",
+        HydrationRecord::class to "飲水",
+        NutritionRecord::class to "飲食營養",
+        WeightRecord::class to "體重",
+        HeightRecord::class to "身高",
+        BodyFatRecord::class to "體脂",
+        LeanBodyMassRecord::class to "除脂體重",
+        BoneMassRecord::class to "骨量",
+        BodyWaterMassRecord::class to "體水分",
+        BloodPressureRecord::class to "血壓",
+        BloodGlucoseRecord::class to "血糖",
+        BodyTemperatureRecord::class to "體溫",
+        BasalBodyTemperatureRecord::class to "基礎體溫",
+        Vo2MaxRecord::class to "最大攝氧量 VO2 max",
+    )
+
+    private fun read(type: KClass<out Record>) = HealthPermission.getReadPermission(type)
+
+    private fun featureOn(client: HealthConnectClient, feature: Int) =
+        client.features.getFeatureStatus(feature) == HealthConnectFeatures.FEATURE_STATUS_AVAILABLE
+
+    private fun typesOn(client: HealthConnectClient): List<Pair<KClass<out Record>, String>> =
+        if (featureOn(client, HealthConnectFeatures.FEATURE_SKIN_TEMPERATURE))
+            types + (SkinTemperatureRecord::class to "皮膚溫度") else types
+
+    /** All reads, background reads, and reads older than 30 days where the phone supports it. */
+    private fun everything(context: Context): Set<String> {
+        val client = HealthConnectClient.getOrCreate(context)
+        val wanted = typesOn(client).map { read(it.first) }.toMutableSet()
+        wanted += HealthPermission.PERMISSION_READ_HEALTH_DATA_IN_BACKGROUND
+        if (featureOn(client, HealthConnectFeatures.FEATURE_READ_HEALTH_DATA_HISTORY))
+            wanted += HealthPermission.PERMISSION_READ_HEALTH_DATA_HISTORY
+        return wanted
+    }
 
     @JvmStatic
     fun register(activity: ComponentActivity, background: Boolean, result: Runnable): Runnable {
         val launcher = activity.registerForActivityResult(
             PermissionController.createRequestPermissionResultContract()
         ) { result.run() }
-        return Runnable { launcher.launch(if (background) permissions else base) }
+        return Runnable { launcher.launch(if (background) everything(activity) else base) }
     }
 
     @JvmStatic
     fun available(context: Context): Boolean =
         HealthConnectClient.getSdkStatus(context) == HealthConnectClient.SDK_AVAILABLE
 
-    private suspend fun checkPermission(client: HealthConnectClient) {
-        check(client.features.getFeatureStatus(HealthConnectFeatures.FEATURE_READ_HEALTH_DATA_IN_BACKGROUND)
-            == HealthConnectFeatures.FEATURE_STATUS_AVAILABLE) {
-            "Health Connect background reading is unavailable on this phone"
-        }
-        check(client.permissionController.getGrantedPermissions().containsAll(permissions)) {
-            "Allow steps, heart rate, sleep and background reads in Health Connect"
-        }
-    }
-
+    /** Background real sync needs background reads plus at least one data type. */
     @JvmStatic
     fun checkPermission(context: Context) = runBlocking {
         check(available(context)) { "Health Connect is unavailable" }
-        checkPermission(HealthConnectClient.getOrCreate(context))
+        val client = HealthConnectClient.getOrCreate(context)
+        check(featureOn(client, HealthConnectFeatures.FEATURE_READ_HEALTH_DATA_IN_BACKGROUND)) {
+            "Health Connect background reading is unavailable on this phone"
+        }
+        val granted = client.permissionController.getGrantedPermissions()
+        check(HealthPermission.PERMISSION_READ_HEALTH_DATA_IN_BACKGROUND in granted
+                && typesOn(client).any { read(it.first) in granted }) {
+            "Allow background reads and at least one data type in Health Connect"
+        }
     }
 
     @JvmStatic
-    fun completedDays(context: Context, today: LocalDate, background: Boolean): List<List<String>> = runBlocking {
+    fun historyGranted(context: Context): Boolean = runBlocking {
+        HealthPermission.PERMISSION_READ_HEALTH_DATA_HISTORY in
+                HealthConnectClient.getOrCreate(context).permissionController.getGrantedPermissions()
+    }
+
+    @Suppress("UNCHECKED_CAST")
+    private fun request(type: KClass<out Record>, range: TimeRangeFilter, pageSize: Int, token: String? = null) =
+        ReadRecordsRequest(
+            recordType = type as KClass<Record>, timeRangeFilter = range,
+            ascendingOrder = true, pageSize = pageSize, pageToken = token
+        )
+
+    private fun startOf(record: Record): Instant? = when (record) {
+        is IntervalRecord -> record.startTime
+        is InstantRecord -> record.time
+        else -> null
+    }
+
+    private fun day(instant: Instant): LocalDate = instant.atZone(SyncWorker.TAIPEI).toLocalDate()
+    private fun time(instant: Instant): String = TIME.format(instant.atZone(SyncWorker.TAIPEI))
+    private fun startOfDay(date: LocalDate): Instant = date.atStartOfDay(SyncWorker.TAIPEI).toInstant()
+
+    private fun num(value: Double, places: Int): String? =
+        if (!value.isFinite()) null
+        else BigDecimal(value).setScale(places, RoundingMode.HALF_UP).stripTrailingZeros().toPlainString()
+
+    /** Oldest Taipei day that any granted type has a record for, or null when nothing is readable. */
+    @JvmStatic
+    fun earliestDay(context: Context): LocalDate? = runBlocking {
+        val client = HealthConnectClient.getOrCreate(context)
+        val granted = client.permissionController.getGrantedPermissions()
+        val range = TimeRangeFilter.between(startOfDay(FLOOR), Instant.now())
+        var oldest: Instant? = null
+        for ((type, _) in typesOn(client)) {
+            if (read(type) !in granted) continue
+            try {
+                val first = client.readRecords(request(type, range, 1)).records.firstOrNull() ?: continue
+                val start = startOf(first) ?: continue
+                val current = oldest
+                if (current == null || start < current) oldest = start
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: SecurityException) {
+                continue
+            }
+        }
+        oldest?.let { maxOf(day(it), FLOOR) }
+    }
+
+    private class Stat {
+        var sum = 0.0
+        var count = 0
+        var min = Double.MAX_VALUE
+        var lastAt: Instant = Instant.MIN
+        var last = 0.0
+        fun add(value: Double, at: Instant) {
+            sum += value
+            count++
+            if (value < min) min = value
+            if (at >= lastAt) { lastAt = at; last = value }
+        }
+        fun avg(): Double = sum / count
+    }
+
+    /** Daily summaries and events for Taipei days [from, to]; keep a range to about a month. */
+    @JvmStatic
+    fun collect(context: Context, from: LocalDate, to: LocalDate, today: LocalDate): HealthBatch = runBlocking {
+        val client = HealthConnectClient.getOrCreate(context)
+        val granted = client.permissionController.getGrantedPermissions()
+        fun has(type: KClass<out Record>) = read(type) in granted
+        val start = startOfDay(from)
+        val end = startOfDay(to.plusDays(1))
+        val range = TimeRangeFilter.between(start, end)
+        val values = sortedMapOf<LocalDate, MutableMap<String, String>>()
+        val stats = HashMap<Pair<LocalDate, String>, Stat>()
+        val events = ArrayList<List<String>>()
+
+        fun put(date: LocalDate, key: String, value: String?) {
+            if (value != null && !date.isBefore(from) && !date.isAfter(to))
+                values.getOrPut(date) { mutableMapOf() }[key] = value
+        }
+        fun stat(at: Instant, key: String, value: Double) {
+            if (value.isFinite()) stats.getOrPut(day(at) to key) { Stat() }.add(value, at)
+        }
+        fun event(record: Record, type: String, s: Instant, e: Instant, minutes: String, value: String?, unit: String,
+                  value2: String?, unit2: String, detail: String) {
+            if (s < start || s >= end) return
+            events += listOf(record.metadata.id, type, time(s), time(e), minutes,
+                value ?: "", if (value == null) "" else unit, value2 ?: "", if (value2 == null) "" else unit2,
+                detail, record.metadata.dataOrigin.packageName)
+        }
+        suspend fun each(type: KClass<out Record>, since: Instant, block: (Record) -> Unit) {
+            if (!has(type)) return
+            val filter = TimeRangeFilter.between(since, end)
+            var token: String? = null
+            do {
+                val page = client.readRecords(request(type, filter, 1000, token))
+                page.records.forEach(block)
+                token = page.pageToken
+            } while (token != null)
+        }
+
+        // Totals and averages that Health Connect computes per Taipei day (fixed +08:00, no DST).
+        val metrics = mutableSetOf<AggregateMetric<*>>()
+        if (has(StepsRecord::class)) metrics.add(StepsRecord.COUNT_TOTAL)
+        if (has(DistanceRecord::class)) metrics.add(DistanceRecord.DISTANCE_TOTAL)
+        if (has(FloorsClimbedRecord::class)) metrics.add(FloorsClimbedRecord.FLOORS_CLIMBED_TOTAL)
+        if (has(ElevationGainedRecord::class)) metrics.add(ElevationGainedRecord.ELEVATION_GAINED_TOTAL)
+        if (has(ActiveCaloriesBurnedRecord::class)) metrics.add(ActiveCaloriesBurnedRecord.ACTIVE_CALORIES_TOTAL)
+        if (has(TotalCaloriesBurnedRecord::class)) metrics.add(TotalCaloriesBurnedRecord.ENERGY_TOTAL)
+        if (has(BasalMetabolicRateRecord::class)) metrics.add(BasalMetabolicRateRecord.BASAL_CALORIES_TOTAL)
+        if (has(HeartRateRecord::class)) {
+            metrics.add(HeartRateRecord.BPM_AVG)
+            metrics.add(HeartRateRecord.BPM_MIN)
+            metrics.add(HeartRateRecord.BPM_MAX)
+            metrics.add(HeartRateRecord.MEASUREMENTS_COUNT)
+        }
+        if (has(RestingHeartRateRecord::class)) metrics.add(RestingHeartRateRecord.BPM_AVG)
+        if (has(HydrationRecord::class)) metrics.add(HydrationRecord.VOLUME_TOTAL)
+        if (has(NutritionRecord::class)) {
+            metrics.add(NutritionRecord.ENERGY_TOTAL)
+            metrics.add(NutritionRecord.PROTEIN_TOTAL)
+            metrics.add(NutritionRecord.TOTAL_CARBOHYDRATE_TOTAL)
+            metrics.add(NutritionRecord.TOTAL_FAT_TOTAL)
+        }
+        if (metrics.isNotEmpty()) {
+            val groups = client.aggregateGroupByDuration(
+                AggregateGroupByDurationRequest(metrics = metrics, timeRangeFilter = range, timeRangeSlicer = Duration.ofDays(1))
+            )
+            for (group in groups) {
+                val d = day(group.startTime)
+                val r = group.result
+                put(d, "steps", r[StepsRecord.COUNT_TOTAL]?.toString())
+                put(d, "distance_m", r[DistanceRecord.DISTANCE_TOTAL]?.let { num(it.inMeters, 1) })
+                put(d, "floors", r[FloorsClimbedRecord.FLOORS_CLIMBED_TOTAL]?.let { num(it, 1) })
+                put(d, "elevation_gained_m", r[ElevationGainedRecord.ELEVATION_GAINED_TOTAL]?.let { num(it.inMeters, 1) })
+                put(d, "active_kcal", r[ActiveCaloriesBurnedRecord.ACTIVE_CALORIES_TOTAL]?.let { num(it.inKilocalories, 1) })
+                put(d, "total_kcal", r[TotalCaloriesBurnedRecord.ENERGY_TOTAL]?.let { num(it.inKilocalories, 1) })
+                put(d, "basal_kcal", r[BasalMetabolicRateRecord.BASAL_CALORIES_TOTAL]?.let { num(it.inKilocalories, 1) })
+                put(d, "hr_avg_bpm", r[HeartRateRecord.BPM_AVG]?.toString())
+                put(d, "hr_min_bpm", r[HeartRateRecord.BPM_MIN]?.toString())
+                put(d, "hr_max_bpm", r[HeartRateRecord.BPM_MAX]?.toString())
+                put(d, "hr_samples", r[HeartRateRecord.MEASUREMENTS_COUNT]?.toString())
+                put(d, "resting_hr_bpm", r[RestingHeartRateRecord.BPM_AVG]?.toString())
+                put(d, "hydration_l", r[HydrationRecord.VOLUME_TOTAL]?.let { num(it.inLiters, 2) })
+                put(d, "nutrition_kcal", r[NutritionRecord.ENERGY_TOTAL]?.let { num(it.inKilocalories, 1) })
+                put(d, "protein_g", r[NutritionRecord.PROTEIN_TOTAL]?.let { num(it.inGrams, 1) })
+                put(d, "carbs_g", r[NutritionRecord.TOTAL_CARBOHYDRATE_TOTAL]?.let { num(it.inGrams, 1) })
+                put(d, "fat_g", r[NutritionRecord.TOTAL_FAT_TOTAL]?.let { num(it.inGrams, 1) })
+            }
+        }
+
+        // Readings without a Health Connect aggregate.
+        each(HeartRateVariabilityRmssdRecord::class, start) {
+            val r = it as HeartRateVariabilityRmssdRecord
+            stat(r.time, "hrv_rmssd_avg_ms", r.heartRateVariabilityMillis)
+        }
+        each(OxygenSaturationRecord::class, start) {
+            val r = it as OxygenSaturationRecord
+            stat(r.time, "spo2", r.percentage.value)
+        }
+        each(RespiratoryRateRecord::class, start) {
+            val r = it as RespiratoryRateRecord
+            stat(r.time, "respiratory_rate_avg_brpm", r.rate)
+        }
+        each(LeanBodyMassRecord::class, start) {
+            val r = it as LeanBodyMassRecord
+            stat(r.time, "lean_mass_kg", r.mass.inKilograms)
+        }
+        each(BoneMassRecord::class, start) {
+            val r = it as BoneMassRecord
+            stat(r.time, "bone_mass_kg", r.mass.inKilograms)
+        }
+        each(BodyWaterMassRecord::class, start) {
+            val r = it as BodyWaterMassRecord
+            stat(r.time, "body_water_mass_kg", r.mass.inKilograms)
+        }
+        each(HeightRecord::class, start) {
+            val r = it as HeightRecord
+            stat(r.time, "height_m", r.height.inMeters)
+        }
+        each(BasalBodyTemperatureRecord::class, start) {
+            val r = it as BasalBodyTemperatureRecord
+            stat(r.time, "basal_body_temp_avg_c", r.temperature.inCelsius)
+        }
+        if (featureOn(client, HealthConnectFeatures.FEATURE_SKIN_TEMPERATURE)) {
+            each(SkinTemperatureRecord::class, start) {
+                val r = it as SkinTemperatureRecord
+                for (delta in r.deltas) stat(delta.time, "skin_temp_delta_avg_c", delta.delta.inCelsius)
+            }
+        }
+        each(WeightRecord::class, start) {
+            val r = it as WeightRecord
+            stat(r.time, "weight_kg", r.weight.inKilograms)
+            event(r, "weight", r.time, r.time, "", num(r.weight.inKilograms, 2), "kg", null, "", "")
+        }
+        each(BodyFatRecord::class, start) {
+            val r = it as BodyFatRecord
+            stat(r.time, "body_fat_pct", r.percentage.value)
+            event(r, "body_fat", r.time, r.time, "", num(r.percentage.value, 1), "%", null, "", "")
+        }
+        each(BloodPressureRecord::class, start) {
+            val r = it as BloodPressureRecord
+            stat(r.time, "bp_systolic_avg_mmhg", r.systolic.inMillimetersOfMercury)
+            stat(r.time, "bp_diastolic_avg_mmhg", r.diastolic.inMillimetersOfMercury)
+            event(r, "blood_pressure", r.time, r.time, "", num(r.systolic.inMillimetersOfMercury, 0), "mmHg",
+                num(r.diastolic.inMillimetersOfMercury, 0), "mmHg", "")
+        }
+        each(BloodGlucoseRecord::class, start) {
+            val r = it as BloodGlucoseRecord
+            stat(r.time, "glucose_avg_mmol_l", r.level.inMillimolesPerLiter)
+            event(r, "blood_glucose", r.time, r.time, "", num(r.level.inMillimolesPerLiter, 2), "mmol/L", null, "", "")
+        }
+        each(BodyTemperatureRecord::class, start) {
+            val r = it as BodyTemperatureRecord
+            stat(r.time, "body_temp_avg_c", r.temperature.inCelsius)
+            event(r, "body_temperature", r.time, r.time, "", num(r.temperature.inCelsius, 2), "°C", null, "", "")
+        }
+        each(Vo2MaxRecord::class, start) {
+            val r = it as Vo2MaxRecord
+            stat(r.time, "vo2max_ml_kg_min", r.vo2MillilitersPerMinuteKilogram)
+            event(r, "vo2max", r.time, r.time, "", num(r.vo2MillilitersPerMinuteKilogram, 1), "mL/kg/min", null, "", "")
+        }
+
+        // Sleep counts on the day you woke up; read a day earlier to catch sessions that cross midnight.
+        val sleep = HashMap<LocalDate, DoubleArray>() // session, asleep, awake, light, deep, rem
+        each(SleepSessionRecord::class, start.minus(Duration.ofDays(1))) {
+            val r = it as SleepSessionRecord
+            if (r.endTime >= start && r.endTime < end) {
+                val m = DoubleArray(6)
+                m[0] = Duration.between(r.startTime, r.endTime).seconds / 60.0
+                for (stage in r.stages) {
+                    val length = Duration.between(stage.startTime, stage.endTime).seconds / 60.0
+                    when (stage.stage) {
+                        SleepSessionRecord.STAGE_TYPE_LIGHT -> { m[3] += length; m[1] += length }
+                        SleepSessionRecord.STAGE_TYPE_DEEP -> { m[4] += length; m[1] += length }
+                        SleepSessionRecord.STAGE_TYPE_REM -> { m[5] += length; m[1] += length }
+                        SleepSessionRecord.STAGE_TYPE_SLEEPING -> m[1] += length
+                        SleepSessionRecord.STAGE_TYPE_AWAKE, SleepSessionRecord.STAGE_TYPE_AWAKE_IN_BED,
+                        SleepSessionRecord.STAGE_TYPE_OUT_OF_BED -> m[2] += length
+                        else -> {}
+                    }
+                }
+                if (r.stages.isEmpty()) m[1] = m[0]
+                val total = sleep.getOrPut(day(r.endTime)) { DoubleArray(6) }
+                for (i in 0 until 6) total[i] += m[i]
+                val detail = if (r.stages.isEmpty()) "" else
+                    "awake=${num(m[2], 0)};light=${num(m[3], 0)};deep=${num(m[4], 0)};rem=${num(m[5], 0)}"
+                events += listOf(r.metadata.id, "sleep", time(r.startTime), time(r.endTime),
+                    num(m[0], 0) ?: "", num(m[1], 0) ?: "", "min", "", "", detail, r.metadata.dataOrigin.packageName)
+            }
+        }
+        for ((d, m) in sleep) {
+            put(d, "sleep_session_min", num(m[0], 0))
+            put(d, "sleep_asleep_min", num(m[1], 0))
+            if (m[2] + m[3] + m[4] + m[5] > 0) {
+                put(d, "sleep_awake_min", num(m[2], 0))
+                put(d, "sleep_light_min", num(m[3], 0))
+                put(d, "sleep_deep_min", num(m[4], 0))
+                put(d, "sleep_rem_min", num(m[5], 0))
+            }
+        }
+
+        val exercise = HashMap<LocalDate, DoubleArray>() // count, minutes
+        each(ExerciseSessionRecord::class, start) {
+            val r = it as ExerciseSessionRecord
+            val minutes = Duration.between(r.startTime, r.endTime).seconds / 60.0
+            val total = exercise.getOrPut(day(r.startTime)) { DoubleArray(2) }
+            total[0] += 1.0
+            total[1] += minutes
+            val name = exerciseNames[r.exerciseType] ?: "type_${r.exerciseType}"
+            val title = r.title?.trim().orEmpty()
+            event(r, "exercise", r.startTime, r.endTime, num(minutes, 0) ?: "", null, "", null, "",
+                if (title.isEmpty()) name else "$name · $title")
+        }
+        for ((d, m) in exercise) {
+            put(d, "exercise_sessions", num(m[0], 0))
+            put(d, "exercise_min", num(m[1], 0))
+        }
+
+        for ((key, s) in stats) {
+            val (d, name) = key
+            when (name) {
+                "spo2" -> {
+                    put(d, "spo2_avg_pct", num(s.avg(), 1))
+                    put(d, "spo2_min_pct", num(s.min, 1))
+                }
+                "weight_kg", "body_fat_pct", "lean_mass_kg", "bone_mass_kg", "body_water_mass_kg", "vo2max_ml_kg_min" ->
+                    put(d, name, num(s.last, 2))
+                "height_m" -> put(d, name, num(s.last, 3))
+                "bp_systolic_avg_mmhg", "bp_diastolic_avg_mmhg" -> put(d, name, num(s.avg(), 0))
+                else -> put(d, name, num(s.avg(), 2))
+            }
+        }
+
+        val updatedAt = time(Instant.now())
+        val daily = values.map { (d, v) -> HealthTables.dailyRow(d.toString(), d.isBefore(today), updatedAt, v) }
+        HealthBatch(daily, events)
+    }
+
+    private val exerciseNames: Map<Int, String> by lazy {
+        ExerciseSessionRecord::class.java.fields
+            .filter { it.name.startsWith("EXERCISE_TYPE_") && Modifier.isStatic(it.modifiers) && it.type == Int::class.javaPrimitiveType }
+            .associate { it.getInt(null) to it.name.removePrefix("EXERCISE_TYPE_").lowercase() }
+    }
+
+    /** Record counts per type for the on-phone inventory. Shows counts and dates only, never values. */
+    @JvmStatic
+    fun inventory(context: Context): String = runBlocking {
+        val client = HealthConnectClient.getOrCreate(context)
+        val granted = client.permissionController.getGrantedPermissions()
+        val now = Instant.now()
+        val recent = TimeRangeFilter.between(now.minus(Duration.ofDays(30)), now)
+        val all = TimeRangeFilter.between(startOfDay(FLOOR), now)
+        val text = StringBuilder("手機上的 Health Connect 資料（所有 app，只在手機上顯示）\n")
+        text.append(if (HealthPermission.PERMISSION_READ_HEALTH_DATA_HISTORY in granted)
+            "已允許讀取全部過去資料" else "沒有允許讀取過去資料：只能讀第一次允許前 30 天起的資料")
+        for ((type, label) in typesOn(client)) {
+            text.append("\n").append(label).append("：")
+            if (read(type) !in granted) {
+                text.append("未允許")
+                continue
+            }
+            try {
+                var count = 0
+                var token: String? = null
+                do {
+                    val page = client.readRecords(request(type, recent, 1000, token))
+                    count += page.records.size
+                    token = page.pageToken
+                } while (token != null && count < 20000)
+                val first = client.readRecords(request(type, all, 1)).records.firstOrNull()?.let { startOf(it) }
+                text.append("近 30 天 ").append(count).append(if (token != null) "+ 筆" else " 筆")
+                    .append(" · 最早 ").append(first?.let { day(it).toString() } ?: "無")
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                text.append("讀取失敗")
+            }
+        }
+        text.toString()
+    }
+
+    /** Local 3-day preview: Samsung Health steps, heart-rate median and sleep, never uploaded. */
+    @JvmStatic
+    fun completedDays(context: Context, today: LocalDate): List<List<String>> = runBlocking {
         check(available(context)) { "Health Connect is unavailable" }
         val client = HealthConnectClient.getOrCreate(context)
-        if (background) checkPermission(client)
-        else check(client.permissionController.getGrantedPermissions().containsAll(base)) {
+        check(client.permissionController.getGrantedPermissions().containsAll(base)) {
             "Allow steps, heart rate and sleep in Health Connect to preview"
         }
         (3 downTo 1).mapNotNull { age ->
             val day = today.minusDays(age.toLong())
-            val start = day.atStartOfDay(SyncWorker.TAIPEI).toInstant()
-            val end = day.plusDays(1).atStartOfDay(SyncWorker.TAIPEI).toInstant()
+            val start = startOfDay(day)
+            val end = startOfDay(day.plusDays(1))
             val range = TimeRangeFilter.between(start, end)
             val aggregates = client.aggregate(
                 AggregateRequest(
@@ -75,7 +491,7 @@ object WatchHealth {
                     dataOriginFilter = origin
                 )
             )
-            val hr = linkedMapOf<java.time.Instant, MutableSet<Long>>()
+            val hr = linkedMapOf<Instant, MutableSet<Long>>()
             var next: String? = null
             do {
                 val page = client.readRecords(
