@@ -26,7 +26,8 @@ public final class MainActivity extends ComponentActivity {
     private static final int PICK = 101, PICK_REAL = 102;
     private static final int INK = Color.rgb(26, 48, 50);
     private LinearLayout content;
-    private TextView status, realStatus, previewStatus;
+    private TextView status, realStatus, previewStatus, inventoryStatus;
+    private Button inventoryButton;
     private Button realAllow, realSelect, realRun, realStop;
     private Runnable requestHealth;
     private Button previewButton;
@@ -53,17 +54,22 @@ public final class MainActivity extends ComponentActivity {
         label(getApplicationInfo().loadLabel(getPackageManager()).toString(), 30);
         Runnable foreground = WatchHealth.register(this, false, this::previewHealth);
         requestHealth = WatchHealth.register(this, true, () -> {
-            state.edit().putString("realStatus", "If permissions were granted, choose your private health spreadsheet next.").apply();
+            SharedPreferences.Editor edit = state.edit()
+                    .putString("realStatus", "If permissions were granted, choose your private health spreadsheet next.");
+            // New permissions (for example older history) may reveal more days: rescan from the oldest record.
+            SyncWorker.resetBackfill(edit);
+            edit.apply();
+            if (state.getBoolean("realEnabled", false)) SyncWorker.queueReal(this);
             render();
         });
         label("Real watch data", 21);
-        label("Reads Samsung Health steps, heart rate and sleep from Health Connect. Sync is off until you select a separate private spreadsheet. Use a personal Google OAuth project only.", 16);
+        label("讀取 Health Connect 中所有可讀的健康項目（步數、距離、熱量、心率、HRV、血氧、呼吸、睡眠分期、運動、體重體脂、血壓、血糖、體溫、VO2 max 等），從最早一筆寫到今天，之後每 15 分鐘更新。在允許畫面請按「全部允許」，並允許「讀取過去的資料」才能拿到 30 天以前的紀錄。選好一張獨立的私人試算表前不會同步。只用你自己的 Google OAuth 專案。", 16);
         previewButton = button("Preview real data on this phone", v -> {
             if (WatchHealth.available(this)) foreground.run();
             else previewStatus.setText("Health Connect is not available.");
         });
         previewStatus = label("Preview stays on this phone. No Google sign-in or background access needed.", 15);
-        realAllow = button("1. Allow Health Connect access", v -> {
+        realAllow = button("1. 允許 Health Connect 全部項目", v -> {
             if (WatchHealth.available(this)) requestHealth.run();
             else state.edit().putString("realStatus", "Health Connect is not available on this phone.").apply();
         });
@@ -71,6 +77,8 @@ public final class MainActivity extends ComponentActivity {
         realRun = button("Sync real data now", v -> SyncWorker.queueReal(this));
         realStop = button("Stop real sync", v -> SyncWorker.stopReal(this));
         realStatus = label("", 16);
+        inventoryButton = button("盤點手機上的健康資料（只讀，不上傳）", v -> inventory());
+        inventoryStatus = label("列出每種資料近 30 天有幾筆、最早一筆是哪天。只顯示在手機上。", 15);
         TextView oauth = label(OAuthClientInfo.setupText(this), 14);
         oauth.setTextIsSelectable(true);
         button("Copy package and SHA-1", v -> copyOAuthInfo());
@@ -141,7 +149,7 @@ public final class MainActivity extends ComponentActivity {
             String summary;
             try {
                 List<List<String>> rows = WatchHealth.completedDays(
-                        getApplicationContext(), LocalDate.now(SyncWorker.TAIPEI), false);
+                        getApplicationContext(), LocalDate.now(SyncWorker.TAIPEI));
                 StringBuilder view = new StringBuilder("Samsung Health · local preview");
                 for (List<String> row : rows) {
                     view.append("\n").append(row.get(2), 0, 10)
@@ -163,6 +171,29 @@ public final class MainActivity extends ComponentActivity {
             });
         }, "health-local-preview").start();
     }
+    private void inventory() {
+        if (!WatchHealth.available(this)) {
+            inventoryStatus.setText("Health Connect is not available.");
+            return;
+        }
+        inventoryButton.setEnabled(false);
+        inventoryStatus.setText("盤點中…");
+        new Thread(() -> {
+            String text;
+            try {
+                text = WatchHealth.inventory(getApplicationContext());
+            } catch (RuntimeException e) {
+                text = "盤點失敗。請先按「1. 允許 Health Connect 全部項目」。";
+            }
+            String result = text;
+            runOnUiThread(() -> {
+                if (isDestroyed() || isFinishing()) return;
+                inventoryStatus.setText(result);
+                inventoryButton.setEnabled(true);
+            });
+        }, "health-inventory").start();
+    }
+
     private static String shown(String value) { return value.isEmpty() ? "—" : value; }
 
     private void confirmReal() {
@@ -212,8 +243,10 @@ public final class MainActivity extends ComponentActivity {
             return;
         }
         if (real) {
-            state.edit().putString("realFile", file).putBoolean("realEnabled", true)
-                    .remove("realVerified").putString("realStatus", "Private health sheet selected.").apply();
+            SharedPreferences.Editor edit = state.edit().putString("realFile", file).putBoolean("realEnabled", true)
+                    .remove("realVerified").putString("realStatus", "Private health sheet selected.");
+            SyncWorker.resetBackfill(edit);
+            edit.apply();
             SyncWorker.scheduleReal(this);
             SyncWorker.queueReal(this);
             return;

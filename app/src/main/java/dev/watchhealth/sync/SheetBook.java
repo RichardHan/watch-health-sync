@@ -1,0 +1,233 @@
+package dev.watchhealth.sync;
+
+import org.json.JSONArray;
+import org.json.JSONException;
+import org.json.JSONObject;
+
+import java.io.IOException;
+import java.io.InputStream;
+import java.io.OutputStream;
+import java.net.HttpURLConnection;
+import java.net.URL;
+import java.net.URLEncoder;
+import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Scanner;
+import java.util.TreeMap;
+import java.util.regex.Pattern;
+
+/** Writes several keyed tabs to one owner-only spreadsheet, then reads them back to verify. */
+final class SheetBook {
+    private static final Pattern INTEGER = Pattern.compile("-?\\d{1,15}");
+    private static final Pattern DECIMAL = Pattern.compile("-?\\d+\\.\\d+");
+
+    static final class Tab {
+        final String name;
+        final List<String> header;
+        final List<List<String>> rows;
+        final int volatileColumn;
+        final int sortColumn;
+
+        Tab(String name, List<String> header, List<List<String>> rows, int volatileColumn, int sortColumn) {
+            this.name = name;
+            this.header = header;
+            this.rows = rows;
+            this.volatileColumn = volatileColumn;
+            this.sortColumn = sortColumn;
+        }
+
+        String range() { return "'" + name + "'!A:" + column(header.size()); }
+    }
+
+    /** 1 -> A, 26 -> Z, 27 -> AA. */
+    static String column(int number) {
+        StringBuilder letters = new StringBuilder();
+        while (number > 0) {
+            int rest = (number - 1) % 26;
+            letters.insert(0, (char) ('A' + rest));
+            number = (number - 1) / 26;
+        }
+        return letters.toString();
+    }
+
+    private final String token;
+    private final String spreadsheets;
+    private final String files;
+
+    SheetBook(String token) {
+        this(token, "https://sheets.googleapis.com/v4/spreadsheets", "https://www.googleapis.com/drive/v3/files");
+    }
+
+    SheetBook(String token, String spreadsheets, String files) {
+        this.token = token;
+        this.spreadsheets = spreadsheets;
+        this.files = files;
+    }
+
+    private JSONObject request(String url, JSONObject body) throws IOException, JSONException {
+        HttpURLConnection connection = (HttpURLConnection) new URL(url).openConnection();
+        try {
+            connection.setInstanceFollowRedirects(false);
+            connection.setConnectTimeout(15000);
+            connection.setReadTimeout(60000);
+            connection.setRequestProperty("Authorization", "Bearer " + token);
+            if (body != null) {
+                connection.setRequestMethod("POST");
+                connection.setDoOutput(true);
+                connection.setRequestProperty("Content-Type", "application/json");
+                try (OutputStream stream = connection.getOutputStream()) {
+                    stream.write(body.toString().getBytes(StandardCharsets.UTF_8));
+                }
+            }
+            int code = connection.getResponseCode();
+            if (code / 100 != 2) throw new Sheets.HttpError(code);
+            try (InputStream input = connection.getInputStream();
+                 Scanner scanner = new Scanner(input, "UTF-8").useDelimiter("\\A")) {
+                if (!scanner.hasNext()) throw new IOException("Empty response");
+                return new JSONObject(scanner.next());
+            }
+        } finally {
+            connection.disconnect();
+        }
+    }
+
+    void sync(String file, List<Tab> tabs) throws IOException, JSONException {
+        String id = URLEncoder.encode(file, "UTF-8");
+        JSONObject info = request(files + "/" + id + "?fields=ownedByMe,shared,trashed", null);
+        if (!info.optBoolean("ownedByMe") || info.optBoolean("shared", true) || info.optBoolean("trashed"))
+            throw new IllegalStateException("Choose an owner-only private sheet");
+        String book = spreadsheets + "/" + id;
+
+        // sheetId, rowCount, columnCount per tab title
+        Map<String, int[]> grid = new HashMap<>();
+        JSONArray sheets = request(book + "?fields=sheets(properties(sheetId,title,gridProperties(rowCount,columnCount)))", null)
+                .optJSONArray("sheets");
+        for (int i = 0; sheets != null && i < sheets.length(); i++) {
+            JSONObject p = sheets.getJSONObject(i).getJSONObject("properties");
+            JSONObject g = p.optJSONObject("gridProperties");
+            grid.put(p.getString("title"), new int[]{p.getInt("sheetId"),
+                    g == null ? 0 : g.optInt("rowCount"), g == null ? 0 : g.optInt("columnCount")});
+        }
+        JSONArray add = new JSONArray();
+        List<String> added = new ArrayList<>();
+        for (Tab tab : tabs) {
+            if (grid.containsKey(tab.name)) continue;
+            add.put(new JSONObject().put("addSheet", new JSONObject().put("properties", new JSONObject()
+                    .put("title", tab.name).put("gridProperties", new JSONObject()
+                            .put("rowCount", 1000).put("columnCount", Math.max(26, tab.header.size()))))));
+            added.add(tab.name);
+        }
+        if (add.length() > 0) {
+            JSONArray replies = request(book + ":batchUpdate", new JSONObject().put("requests", add)).optJSONArray("replies");
+            for (int i = 0; i < added.size(); i++) {
+                JSONObject p = replies == null ? null : replies.getJSONObject(i).getJSONObject("addSheet").getJSONObject("properties");
+                if (p == null) throw new IOException("Could not create tab " + added.get(i));
+                grid.put(added.get(i), new int[]{p.getInt("sheetId"), 1000, Math.max(26, tabs.get(indexOf(tabs, added.get(i))).header.size())});
+            }
+        }
+
+        List<List<List<String>>> current = read(book, tabs);
+        List<Map<Integer, List<String>>> changes = new ArrayList<>();
+        JSONArray grow = new JSONArray();
+        JSONArray data = new JSONArray();
+        List<Integer> appended = new ArrayList<>();
+        for (int t = 0; t < tabs.size(); t++) {
+            Tab tab = tabs.get(t);
+            Map<Integer, List<String>> diff = new TreeMap<>(KeyedTable.changes(current.get(t), tab.header, tab.rows, tab.volatileColumn));
+            changes.add(diff);
+            if (diff.isEmpty()) continue;
+            int[] g = grid.get(tab.name);
+            int lastRow = ((TreeMap<Integer, List<String>>) diff).lastKey();
+            if (lastRow > g[1]) grow.put(new JSONObject().put("appendDimension", new JSONObject()
+                    .put("sheetId", g[0]).put("dimension", "ROWS").put("length", lastRow - g[1])));
+            if (tab.header.size() > g[2]) grow.put(new JSONObject().put("appendDimension", new JSONObject()
+                    .put("sheetId", g[0]).put("dimension", "COLUMNS").put("length", tab.header.size() - g[2])));
+            if (lastRow > Math.max(current.get(t).size(), 1)) appended.add(t);
+            coalesce(tab, diff, data);
+        }
+        if (data.length() == 0) return;
+        if (grow.length() > 0) request(book + ":batchUpdate", new JSONObject().put("requests", grow));
+        request(book + "/values:batchUpdate", new JSONObject().put("valueInputOption", "RAW").put("data", data));
+
+        List<List<List<String>>> after = read(book, tabs);
+        for (int t = 0; t < tabs.size(); t++) {
+            Tab tab = tabs.get(t);
+            if (!KeyedTable.changes(after.get(t), tab.header, tab.rows, tab.volatileColumn).isEmpty())
+                throw new IOException("Readback mismatch in " + tab.name);
+        }
+
+        JSONArray sort = new JSONArray();
+        for (int t : appended) {
+            Tab tab = tabs.get(t);
+            if (tab.sortColumn < 0) continue;
+            sort.put(new JSONObject().put("sortRange", new JSONObject()
+                    .put("range", new JSONObject().put("sheetId", grid.get(tab.name)[0]).put("startRowIndex", 1))
+                    .put("sortSpecs", new JSONArray().put(new JSONObject()
+                            .put("dimensionIndex", tab.sortColumn).put("sortOrder", "ASCENDING")))));
+        }
+        if (sort.length() > 0) request(book + ":batchUpdate", new JSONObject().put("requests", sort));
+    }
+
+    private static int indexOf(List<Tab> tabs, String name) {
+        for (int i = 0; i < tabs.size(); i++) if (tabs.get(i).name.equals(name)) return i;
+        return -1;
+    }
+
+    /** Consecutive rows go out as one range so a long backfill is one small request. */
+    private static void coalesce(Tab tab, Map<Integer, List<String>> diff, JSONArray data) throws JSONException {
+        String last = column(tab.header.size());
+        int first = -1, previous = -1;
+        JSONArray values = null;
+        for (Map.Entry<Integer, List<String>> entry : diff.entrySet()) {
+            int row = entry.getKey();
+            if (values == null || row != previous + 1) {
+                if (values != null) data.put(range(tab, first, previous, last, values));
+                values = new JSONArray();
+                first = row;
+            }
+            values.put(cells(entry.getValue(), row == 1));
+            previous = row;
+        }
+        if (values != null) data.put(range(tab, first, previous, last, values));
+    }
+
+    private static JSONObject range(Tab tab, int first, int lastRow, String lastColumn, JSONArray values) throws JSONException {
+        return new JSONObject().put("range", "'" + tab.name + "'!A" + first + ":" + lastColumn + lastRow).put("values", values);
+    }
+
+    static JSONArray cells(List<String> row, boolean header) throws JSONException {
+        JSONArray cells = new JSONArray();
+        for (int i = 0; i < row.size(); i++) {
+            String value = row.get(i);
+            if (header || i == 0) cells.put(value);
+            else if (INTEGER.matcher(value).matches()) cells.put(Long.parseLong(value));
+            else if (DECIMAL.matcher(value).matches()) cells.put(Double.parseDouble(value));
+            else if ("TRUE".equals(value)) cells.put(true);
+            else if ("FALSE".equals(value)) cells.put(false);
+            else cells.put(value);
+        }
+        return cells;
+    }
+
+    private List<List<List<String>>> read(String book, List<Tab> tabs) throws IOException, JSONException {
+        StringBuilder url = new StringBuilder(book).append("/values:batchGet?valueRenderOption=UNFORMATTED_VALUE");
+        for (Tab tab : tabs) url.append("&ranges=").append(URLEncoder.encode(tab.range(), "UTF-8").replace("+", "%20"));
+        JSONArray ranges = request(url.toString(), null).optJSONArray("valueRanges");
+        List<List<List<String>>> result = new ArrayList<>();
+        for (int t = 0; t < tabs.size(); t++) {
+            JSONArray values = ranges == null || t >= ranges.length() ? null : ranges.getJSONObject(t).optJSONArray("values");
+            List<List<String>> rows = new ArrayList<>();
+            for (int i = 0; values != null && i < values.length(); i++) {
+                JSONArray cells = values.getJSONArray(i);
+                List<String> row = new ArrayList<>();
+                for (int j = 0; j < cells.length(); j++) row.add(cells.get(j).toString());
+                rows.add(row);
+            }
+            result.add(rows);
+        }
+        return result;
+    }
+}
