@@ -198,7 +198,7 @@ final class SheetBook {
         return new JSONObject().put("range", "'" + tab.name + "'!A" + first + ":" + lastColumn + lastRow).put("values", values);
     }
 
-    static JSONArray cells(List<String> row, boolean header) {
+    static JSONArray cells(List<String> row, boolean header) throws JSONException {
         JSONArray cells = new JSONArray();
         for (int i = 0; i < row.size(); i++) {
             String value = row.get(i);

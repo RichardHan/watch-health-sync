@@ -35,7 +35,7 @@ public class SheetBookTest {
         return rows;
     }
 
-    private static JSONArray table(List<String> header, List<List<String>> rows) {
+    private static JSONArray table(List<String> header, List<List<String>> rows) throws Exception {
         JSONArray values = new JSONArray();
         values.put(new JSONArray(header));
         for (List<String> row : rows) values.put(SheetBook.cells(row, false));
