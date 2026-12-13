@@ -20,13 +20,13 @@ An Android app for syncing Galaxy Watch summaries from Samsung Health via Health
 
 ## Google setup for live testing
 
-In a Google Cloud project you control, enable the Google Sheets, Drive and Google Picker APIs. Configure the OAuth consent screen with the per-file `https://www.googleapis.com/auth/drive.file` scope and add your account as a test user if the app is in external testing. Create an **Android OAuth client** for package `dev.watchhealth.sync` and the SHA-1 of the certificate signing the exact APK you install. No client secret or spreadsheet ID belongs in the app. Find the APK certificate with Android SDK Build Tools:
+In a Google Cloud project you control, enable the Google Sheets, Drive and Google Picker APIs. Configure the OAuth consent screen with the per-file `https://www.googleapis.com/auth/drive.file` scope and add your account as a test user if the app is in external testing. Create an **Android OAuth client** for the package and SHA-1 of the exact APK you install. Debug and CI APKs are **Watch Health Preview** with package `dev.watchhealth.sync.preview`; release builds use `dev.watchhealth.sync`. The app shows the installed package name and SHA-1 under **Real watch data**, with a **Copy package and SHA-1** button. Debug and CI builds are signed with the fixed preview key in `app/signing/preview-debug.keystore` (SHA-1 `27:A5:95:FE:3E:A6:99:F8:A8:3A:F8:47:AF:56:49:A3:A5:2E:0C:B3`), so one Android client covers every preview build and new APKs install over old ones. This key is public and debug-only; never use it for a release build. No client secret or spreadsheet ID belongs in the app. Find the APK certificate with Android SDK Build Tools:
 
 ```sh
 apksigner verify --print-certs app-debug.apk
 ```
 
-If authorization fails, check this registration, the selected Google account and Google Play services. The worker only writes to an owner-only spreadsheet. A shared or trashed destination pauses writes. Restore access and pick the sheet again to resume. See [Android authorization](https://developer.android.com/identity/authorization) and [Google Picker for Android](https://developers.google.com/workspace/drive/picker/guides/desktop-mobile-picker).
+If authorization fails with `8 · INTERNAL_ERROR` or `10 · DEVELOPER_ERROR`, check this registration first, the selected Google account and Google Play services. The worker only writes to an owner-only spreadsheet. A shared or trashed destination pauses writes. Restore access and pick the sheet again to resume. See [Android authorization](https://developer.android.com/identity/authorization) and [Google Picker for Android](https://developers.google.com/workspace/drive/picker/guides/desktop-mobile-picker).
 
 ## Build
 
@@ -45,5 +45,5 @@ It does not replace `dev.watchhealth.sync` or inherit its settings or permission
 Choose **Preview real data on this phone** to check the preceding three complete
 Taipei days without Google sign-in, background permission, or a spreadsheet write.
 Set up Sheets only through an OAuth project you personally manage. Register the
-preview package and the SHA-1 of the exact APK certificate. Hosted CI debug keys
-may change between builds; a stable signer is needed for in-place preview updates.
+preview package and the SHA-1 of the exact APK certificate. Preview builds use the
+fixed key in `app/signing/`, so later preview APKs install over this one.

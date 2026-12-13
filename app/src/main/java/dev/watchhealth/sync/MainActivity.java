@@ -71,6 +71,9 @@ public final class MainActivity extends ComponentActivity {
         realRun = button("Sync real data now", v -> SyncWorker.queueReal(this));
         realStop = button("Stop real sync", v -> SyncWorker.stopReal(this));
         realStatus = label("", 16);
+        TextView oauth = label(OAuthClientInfo.setupText(this), 14);
+        oauth.setTextIsSelectable(true);
+        button("Copy package and SHA-1", v -> copyOAuthInfo());
         label("Synthetic data test", 21);
         label("Choose a private Google Sheet you own. The app writes six sample summaries to the Synthetic summaries tab and checks them daily.", 16);
         select = button("Choose private test sheet", v -> choose(false));
@@ -226,10 +229,24 @@ public final class MainActivity extends ComponentActivity {
         if (e instanceof ApiException api) {
             int code = api.getStatusCode();
             String reason = com.google.android.gms.common.api.CommonStatusCodes.getStatusCodeString(code);
-            message("Google 授權未完成（" + code + " · " + reason + "）。", real);
+            String text = "Google 授權未完成（" + code + " · " + reason + "）。";
+            if (code == com.google.android.gms.common.api.CommonStatusCodes.INTERNAL_ERROR
+                    || code == com.google.android.gms.common.api.CommonStatusCodes.DEVELOPER_ERROR) {
+                text += "請在你的 Google Cloud 專案確認：有一個 Android OAuth client，套件名稱是 "
+                        + getPackageName() + "，SHA-1 與下方顯示的完全相同；Drive、Sheets 和 Picker API 已啟用；"
+                        + "同意畫面若在測試狀態，你的帳號已加入測試使用者。";
+            }
+            message(text, real);
         } else {
             message("Google 授權未完成，沒有收到錯誤碼。", real);
         }
+    }
+    private void copyOAuthInfo() {
+        android.content.ClipboardManager clipboard = getSystemService(android.content.ClipboardManager.class);
+        if (clipboard == null) return;
+        clipboard.setPrimaryClip(android.content.ClipData.newPlainText("OAuth client",
+                getPackageName() + "\n" + OAuthClientInfo.sha1(this)));
+        android.widget.Toast.makeText(this, "Copied package name and SHA-1.", android.widget.Toast.LENGTH_SHORT).show();
     }
     private void message(String message, boolean real) {
         if (!real) select.setEnabled(true);
