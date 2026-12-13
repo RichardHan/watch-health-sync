@@ -12,8 +12,14 @@ import java.util.Set;
  */
 final class HealthTables {
     static final String DAILY = "Daily";
+    static final String HOURLY = "Hourly";
     static final String EVENTS = "Events";
     static final String SCHEMA = "Schema";
+    /**
+     * Hourly rows kept before the oldest are deleted: 200,000 rows x 27 columns is about 5.4
+     * million of a spreadsheet's 10 million cells, roughly 22 years of hours that have data.
+     */
+    static final int HOURLY_MAX_ROWS = 200_000;
 
     /** name, unit, description */
     static final String[][] DAILY_COLUMNS = {
@@ -64,6 +70,37 @@ final class HealthTables {
             {"vo2max_ml_kg_min", "mL/kg/min", "Last VO2 max reading of the day."},
     };
 
+    /** name, unit, description */
+    static final String[][] HOURLY_COLUMNS = {
+            {"hour", "ISO 8601 +08:00", "Start of the clock hour in Asia/Taipei, for example 2026-12-13T05:00:00+08:00. Unique key of the row; the hour runs to the next full hour."},
+            {"hour_complete", "boolean", "FALSE while the hour is still running, TRUE once it has ended."},
+            {"updated_at", "ISO 8601 +08:00", "When the app last changed a value in this row."},
+            {"steps", "count", "Steps in this hour. Health Connect removes duplicates between apps by its app priority."},
+            {"distance_m", "m", "Distance in this hour."},
+            {"floors", "count", "Floors climbed in this hour."},
+            {"elevation_gained_m", "m", "Elevation gained in this hour."},
+            {"active_kcal", "kcal", "Active energy burned in this hour."},
+            {"total_kcal", "kcal", "Total energy burned in this hour including basal, as computed by Health Connect."},
+            {"basal_kcal", "kcal", "Basal metabolic energy in this hour."},
+            {"hr_avg_bpm", "bpm", "Average heart rate of the samples in this hour."},
+            {"hr_min_bpm", "bpm", "Lowest heart-rate sample in this hour."},
+            {"hr_max_bpm", "bpm", "Highest heart-rate sample in this hour."},
+            {"hr_samples", "count", "Number of heart-rate samples in this hour. Low counts mean the watch measured rarely."},
+            {"hrv_rmssd_avg_ms", "ms", "Average heart rate variability (RMSSD) readings in this hour."},
+            {"spo2_avg_pct", "%", "Average blood oxygen saturation readings in this hour."},
+            {"spo2_min_pct", "%", "Lowest blood oxygen saturation reading in this hour."},
+            {"respiratory_rate_avg_brpm", "breaths/min", "Average respiratory rate readings in this hour."},
+            {"skin_temp_delta_avg_c", "°C", "Average skin temperature difference from the device baseline in this hour."},
+            {"sleep_asleep_min", "min", "Minutes of this hour spent asleep (light + deep + REM + unspecified), by clock time, not by wake date."},
+            {"sleep_awake_min", "min", "Minutes of this hour awake inside a sleep session."},
+            {"sleep_light_min", "min", "Minutes of this hour in light sleep."},
+            {"sleep_deep_min", "min", "Minutes of this hour in deep sleep."},
+            {"sleep_rem_min", "min", "Minutes of this hour in REM sleep."},
+            {"exercise_min", "min", "Minutes of this hour inside an exercise session."},
+            {"hydration_l", "L", "Water intake logged in this hour."},
+            {"nutrition_kcal", "kcal", "Food energy logged in this hour."},
+    };
+
     static final String[][] EVENT_COLUMNS = {
             {"event_id", "text", "Health Connect record id. Unique key; stays the same when the record is revised."},
             {"type", "text", "exercise, sleep, weight, body_fat, blood_pressure, blood_glucose, body_temperature or vo2max."},
@@ -88,16 +125,26 @@ final class HealthTables {
 
     static List<String> dailyHeader() { return header(DAILY_COLUMNS); }
     static List<String> eventsHeader() { return header(EVENT_COLUMNS); }
+    static List<String> hourlyHeader() { return header(HOURLY_COLUMNS); }
 
     /** Builds a Daily row; unknown keys are rejected so a typo cannot silently drop data. */
     static List<String> dailyRow(String date, boolean complete, String updatedAt, Map<String, String> values) {
-        List<String> names = dailyHeader();
+        return row(dailyHeader(), "daily", date, complete, updatedAt, values);
+    }
+
+    /** Builds an Hourly row keyed by the hour's start; unknown keys are rejected. */
+    static List<String> hourlyRow(String hour, boolean complete, String updatedAt, Map<String, String> values) {
+        return row(hourlyHeader(), "hourly", hour, complete, updatedAt, values);
+    }
+
+    private static List<String> row(List<String> names, String kind, String key, boolean complete, String updatedAt,
+                                    Map<String, String> values) {
         Set<String> known = new HashSet<>(names);
-        for (String key : values.keySet()) {
-            if (!known.contains(key)) throw new IllegalArgumentException("Unknown daily column " + key);
+        for (String name : values.keySet()) {
+            if (!known.contains(name)) throw new IllegalArgumentException("Unknown " + kind + " column " + name);
         }
         List<String> row = new ArrayList<>();
-        row.add(date);
+        row.add(key);
         row.add(complete ? "TRUE" : "FALSE");
         row.add(updatedAt);
         for (int i = 3; i < names.size(); i++) {
@@ -111,16 +158,23 @@ final class HealthTables {
         List<List<String>> rows = new ArrayList<>();
         rows.add(List.of("about", "*", "*", "", "Written by Watch Health Sync from Android Health Connect. All dates and times are Asia/Taipei (UTC+08:00). Blank means no data, never zero. Rows are keyed by the first column and updated in place; columns may be added on the right, never renamed."));
         rows.add(List.of("tab.Daily", DAILY, "*", "", "One row per Taipei calendar day, from the oldest day Health Connect can read until today. Today's row keeps changing until day_complete is TRUE."));
+        rows.add(List.of("tab.Hourly", HOURLY, "*", "", "One row per Taipei clock hour that has any reading, from the oldest day Health Connect can read until now. Hours with no data have no row. How often a value appears depends on how often the watch measured. Every hour is kept; only past " + HOURLY_MAX_ROWS + " rows (about 22 years, near the spreadsheet's cell limit) are the oldest rows deleted."));
         rows.add(List.of("tab.Events", EVENTS, "*", "", "One row per exercise session, sleep session and spot measurement, sorted by start."));
         rows.add(List.of("tab.Watch summaries", "Watch summaries", "*", "", "Older 3-day prototype tab. No longer updated; use Daily."));
         for (String[] column : DAILY_COLUMNS) rows.add(List.of(DAILY + "." + column[0], DAILY, column[0], column[1], column[2]));
+        for (String[] column : HOURLY_COLUMNS) rows.add(List.of(HOURLY + "." + column[0], HOURLY, column[0], column[1], column[2]));
         for (String[] column : EVENT_COLUMNS) rows.add(List.of(EVENTS + "." + column[0], EVENTS, column[0], column[1], column[2]));
         return rows;
     }
 
     static List<SheetBook.Tab> tabs(List<List<String>> daily, List<List<String>> events) {
+        return tabs(daily, List.of(), events);
+    }
+
+    static List<SheetBook.Tab> tabs(List<List<String>> daily, List<List<String>> hourly, List<List<String>> events) {
         return List.of(
                 new SheetBook.Tab(DAILY, dailyHeader(), daily, 2, 0),
+                new SheetBook.Tab(HOURLY, hourlyHeader(), hourly, 2, 0, HOURLY_MAX_ROWS),
                 new SheetBook.Tab(EVENTS, eventsHeader(), events, -1, 2),
                 new SheetBook.Tab(SCHEMA, SCHEMA_HEADER, schemaRows(), -1, -1));
     }

@@ -8,7 +8,7 @@ import org.junit.Test;
 
 public class HealthTablesTest {
     @Test public void columnNamesAreUniqueAndMachineFriendly() {
-        for (String[][] columns : List.of(HealthTables.DAILY_COLUMNS, HealthTables.EVENT_COLUMNS)) {
+        for (String[][] columns : List.of(HealthTables.DAILY_COLUMNS, HealthTables.HOURLY_COLUMNS, HealthTables.EVENT_COLUMNS)) {
             var names = HealthTables.header(columns);
             assertEquals(names.size(), new HashSet<>(names).size());
             for (String name : names) assertTrue(name, name.matches("[a-z0-9_]+"));
@@ -16,6 +16,29 @@ public class HealthTablesTest {
         }
         assertEquals("date", HealthTables.dailyHeader().get(0));
         assertEquals("event_id", HealthTables.eventsHeader().get(0));
+        assertEquals("hour", HealthTables.hourlyHeader().get(0));
+    }
+
+    @Test public void hourlyRowFollowsHeaderAndRejectsDailyOnlyColumns() {
+        var row = HealthTables.hourlyRow("2026-12-13T05:00:00+08:00", false, "2026-12-13T05:20:00+08:00",
+                Map.of("steps", "321", "sleep_deep_min", "12", "hr_samples", "7"));
+        var header = HealthTables.hourlyHeader();
+        assertEquals(header.size(), row.size());
+        assertEquals("2026-12-13T05:00:00+08:00", row.get(0));
+        assertEquals("FALSE", row.get(1));
+        assertEquals("321", row.get(header.indexOf("steps")));
+        assertEquals("12", row.get(header.indexOf("sleep_deep_min")));
+        assertEquals("", row.get(header.indexOf("spo2_avg_pct")));
+        assertThrows(IllegalArgumentException.class,
+                () -> HealthTables.hourlyRow("2026-12-13T05:00:00+08:00", true, "", Map.of("weight_kg", "70")));
+    }
+
+    @Test public void tabsKeepHourlyWithItsLimit() {
+        var tabs = HealthTables.tabs(List.of(), List.of(), List.of());
+        assertEquals(List.of("Daily", "Hourly", "Events", "Schema"), tabs.stream().map(t -> t.name).toList());
+        assertEquals(HealthTables.HOURLY_MAX_ROWS, tabs.get(1).maxRows);
+        assertEquals(0, tabs.get(0).maxRows);
+        assertTrue((long) HealthTables.HOURLY_MAX_ROWS * HealthTables.HOURLY_COLUMNS.length < 6_000_000L);
     }
 
     @Test public void dailyRowFollowsHeaderAndLeavesMissingBlank() {
@@ -40,6 +63,7 @@ public class HealthTablesTest {
         }
         for (String name : HealthTables.dailyHeader()) assertTrue(keys.contains("Daily." + name));
         for (String name : HealthTables.eventsHeader()) assertTrue(keys.contains("Events." + name));
+        for (String name : HealthTables.hourlyHeader()) assertTrue(keys.contains("Hourly." + name));
     }
 
     @Test public void columnLetters() {
