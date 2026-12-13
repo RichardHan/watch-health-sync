@@ -1,6 +1,14 @@
 # Watch Health Sync
 
-An Android prototype for syncing summaries from two Galaxy Watches used in rotation. This first build uses synthetic steps, heart rate and sleep data. It requests no health or sensor permissions. The planned real-data integration is described in [WATCH-001](https://github.com/RichardHan/watch-health-sync/pull/1).
+An Android app for syncing Galaxy Watch summaries from Samsung Health via Health Connect to an owner-only Google Sheet. The synthetic test remains separate and does not require Health Connect.
+
+## Connect real watch data (Android 14+ with Health Connect background reads)
+
+1. In Android **Health Connect → App permissions → Samsung Health**, allow Samsung Health to write steps, heart rate and sleep. Open Samsung Health once after granting access and let the watch finish syncing to the phone. If Health Connect has no Samsung Health records for a metric, this app cannot recover them from the watch directly.
+2. Use a **personal Google Cloud project** whose consent screen you recognize. Do not approve a company-branded or unfamiliar project for this app. Register the SHA-1 of the exact APK in that personal project; see below.
+3. In **Real watch data**, use **Allow Health Connect access** and grant steps, heart rate, sleep and background reads. Next choose a separate owner-only Google spreadsheet under **Choose private health sheet**; do not reuse the synthetic test spreadsheet.
+4. Wait for **Verified … real daily summaries in Watch summaries**. The app reads the three most recent completed Taipei calendar days and verifies its Google Sheet write by reading the rows back. Use the app's **Sync real data now** button to retry. WorkManager schedules daily background sync with a network connection; Android may defer it. Use **Stop real sync** or revoke Health Connect access to stop future reads and exports.
+5. The app uploads only daily totals and heart-rate median/sample count, not raw measurements. The sleep metric is the duration of recorded sleep sessions, not sleep-stage time. Blank means no source value. The data source is Samsung Health (which may include phone measurements); individual watches, Samsung stress score, and rhythm/ECG are not identified by this build. Columns A–H are app-managed; use columns I onward for notes.
 
 ## Try the debug APK
 
@@ -29,3 +37,13 @@ Use JDK 17, platform `platforms;android-37.0` and Build Tools 37.0.0.
 ```
 
 The debug APK is written to `app/build/outputs/apk/debug/app-debug.apk`. GitHub Actions runs the same checks for PRs, pushes to main, and manual runs from the default branch after merge.
+
+### Installing the debug preview alongside an older APK
+
+This branch's debug APK is **Watch Health Preview** (`dev.watchhealth.sync.preview`).
+It does not replace `dev.watchhealth.sync` or inherit its settings or permissions.
+Choose **Preview real data on this phone** to check the preceding three complete
+Taipei days without Google sign-in, background permission, or a spreadsheet write.
+Set up Sheets only through an OAuth project you personally manage. Register the
+preview package and the SHA-1 of the exact APK certificate. Hosted CI debug keys
+may change between builds; a stable signer is needed for in-place preview updates.

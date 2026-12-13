@@ -1,6 +1,7 @@
 package dev.watchhealth.sync;
 
-import android.app.Activity;
+import android.app.AlertDialog;
+import androidx.activity.ComponentActivity;
 import android.content.Intent;
 import android.content.IntentSender;
 import android.content.SharedPreferences;
@@ -21,11 +22,14 @@ import java.time.LocalDate;
 import java.util.Date;
 import java.util.List;
 
-public final class MainActivity extends Activity {
-    private static final int PICK = 101;
+public final class MainActivity extends ComponentActivity {
+    private static final int PICK = 101, PICK_REAL = 102;
     private static final int INK = Color.rgb(26, 48, 50);
     private LinearLayout content;
-    private TextView status;
+    private TextView status, realStatus, previewStatus;
+    private Button realAllow, realSelect, realRun, realStop;
+    private Runnable requestHealth;
+    private Button previewButton;
     private Button select, run, delayed;
     private SharedPreferences state;
     private final SharedPreferences.OnSharedPreferenceChangeListener listener = (prefs, key) -> render();
@@ -46,10 +50,30 @@ public final class MainActivity extends Activity {
         scroll.addView(content);
         setContentView(scroll);
         state = SyncWorker.prefs(this);
-        label("Watch Health Sync", 30);
+        label(getApplicationInfo().loadLabel(getPackageManager()).toString(), 30);
+        Runnable foreground = WatchHealth.register(this, false, this::previewHealth);
+        requestHealth = WatchHealth.register(this, true, () -> {
+            state.edit().putString("realStatus", "If permissions were granted, choose your private health spreadsheet next.").apply();
+            render();
+        });
+        label("Real watch data", 21);
+        label("Reads Samsung Health steps, heart rate and sleep from Health Connect. Sync is off until you select a separate private spreadsheet. Use a personal Google OAuth project only.", 16);
+        previewButton = button("Preview real data on this phone", v -> {
+            if (WatchHealth.available(this)) foreground.run();
+            else previewStatus.setText("Health Connect is not available.");
+        });
+        previewStatus = label("Preview stays on this phone. No Google sign-in or background access needed.", 15);
+        realAllow = button("1. Allow Health Connect access", v -> {
+            if (WatchHealth.available(this)) requestHealth.run();
+            else state.edit().putString("realStatus", "Health Connect is not available on this phone.").apply();
+        });
+        realSelect = button("2. Choose private health sheet", v -> confirmReal());
+        realRun = button("Sync real data now", v -> SyncWorker.queueReal(this));
+        realStop = button("Stop real sync", v -> SyncWorker.stopReal(this));
+        realStatus = label("", 16);
         label("Synthetic data test", 21);
         label("Choose a private Google Sheet you own. The app writes six sample summaries to the Synthetic summaries tab and checks them daily.", 16);
-        select = button("Choose private test sheet", v -> choose());
+        select = button("Choose private test sheet", v -> choose(false));
         run = button("Sync now", v -> SyncWorker.queue(this, 0));
         delayed = button("Test sync in 1 minute", v -> SyncWorker.queue(this, 1));
         status = label("", 16);
@@ -83,6 +107,7 @@ public final class MainActivity extends Activity {
         super.onStart();
         state.registerOnSharedPreferenceChangeListener(listener);
         if (state.contains("file")) SyncWorker.schedule(this);
+        if (state.getBoolean("realEnabled", false)) SyncWorker.scheduleReal(this);
         render();
     }
     @Override protected void onStop() {
@@ -90,6 +115,12 @@ public final class MainActivity extends Activity {
         super.onStop();
     }
     private void render() {
+        boolean realActive = state.getBoolean("realEnabled", false);
+        realRun.setEnabled(realActive);
+        realStop.setEnabled(realActive);
+        long lastReal = state.getLong("realVerified", 0);
+        realStatus.setText(state.getString("realStatus", "Real sync is off") + "\nLast verified real sync: "
+                + (lastReal == 0 ? "Never" : DateFormat.getDateTimeInstance().format(new Date(lastReal))));
         boolean connected = state.contains("file");
         boolean active = connected && !state.getBoolean("paused", false);
         run.setEnabled(active);
@@ -99,36 +130,89 @@ public final class MainActivity extends Activity {
         status.setText(state.getString("status", "Waiting for sheet selection") + "\nLast verified sync: "
                 + (verified == 0 ? "Never" : DateFormat.getDateTimeInstance().format(new Date(verified))));
     }
-    private void choose() {
-        select.setEnabled(false);
+    private void previewHealth() {
+        if (isDestroyed() || isFinishing()) return;
+        previewButton.setEnabled(false);
+        previewStatus.setText("Reading the last three complete Taipei days…");
+        new Thread(() -> {
+            String summary;
+            try {
+                List<List<String>> rows = WatchHealth.completedDays(
+                        getApplicationContext(), LocalDate.now(SyncWorker.TAIPEI), false);
+                StringBuilder view = new StringBuilder("Samsung Health · local preview");
+                for (List<String> row : rows) {
+                    view.append("\n").append(row.get(2), 0, 10)
+                            .append(" · steps ").append(shown(row.get(4)))
+                            .append(" · heart rate (median bpm) ").append(shown(row.get(5)))
+                            .append(" · sleep (min) ").append(shown(row.get(7)));
+                }
+                summary = rows.isEmpty()
+                        ? "No Samsung Health data for the last three complete Taipei days. Check Samsung Health write permissions in Health Connect."
+                        : view.toString();
+            } catch (RuntimeException e) {
+                summary = "Could not read Samsung Health. Check that steps, heart rate and sleep are allowed in Health Connect.";
+            }
+            String result = summary;
+            runOnUiThread(() -> {
+                if (isDestroyed() || isFinishing()) return;
+                previewStatus.setText(result);
+                previewButton.setEnabled(true);
+            });
+        }, "health-local-preview").start();
+    }
+    private static String shown(String value) { return value.isEmpty() ? "—" : value; }
+
+    private void confirmReal() {
+        new AlertDialog.Builder(this)
+                .setTitle("Use a personal Google project")
+                .setMessage("Continue only if the Google consent screen belongs to a project you personally control. Cancel if it shows a company or an unfamiliar app. Choose an owner-only blank sheet, not the synthetic test sheet.")
+                .setNegativeButton("Cancel", null)
+                .setPositiveButton("I control this project", (dialog, which) -> choose(true))
+                .show();
+    }
+
+    private void choose(boolean real) {
+        if (!real) select.setEnabled(false);
         Identity.getAuthorizationClient(this).authorize(SyncWorker.request(true))
                 .addOnSuccessListener(this, auth -> {
-                    if (!auth.hasResolution()) { selected(auth); return; }
+                    if (!auth.hasResolution()) { selected(auth, real); return; }
                     try {
-                        startIntentSenderForResult(auth.getPendingIntent().getIntentSender(), PICK,
+                        startIntentSenderForResult(auth.getPendingIntent().getIntentSender(), real ? PICK_REAL : PICK,
                                 null, 0, 0, 0);
-                    } catch (IntentSender.SendIntentException e) { message("Could not open Google Picker."); }
-                }).addOnFailureListener(this, this::authError);
+                    } catch (IntentSender.SendIntentException e) { message("Could not open Google Picker.", real); }
+                }).addOnFailureListener(this, e -> authError(e, real));
     }
     @Override protected void onActivityResult(int code, int result, Intent data) {
         super.onActivityResult(code, result, data);
-        if (code != PICK) return;
+        if (code != PICK && code != PICK_REAL) return;
+        boolean real = code == PICK_REAL;
         if (data == null) {
-            message("Google 選表流程已結束，未提供原因（Android result " + result + "）。尚未連結試算表。");
+            message("Google 選表流程已結束，未提供原因（Android result " + result + "）。尚未連結試算表。", real);
             return;
         }
         try {
             AuthorizationResult auth = Identity.getAuthorizationClient(this).getAuthorizationResultFromIntent(data);
-            if (result == RESULT_OK) selected(auth);
-            else message("Google 選表流程未完成（Android result " + result + "）。");
+            if (result == RESULT_OK) selected(auth, real);
+            else message("Google 選表流程未完成（Android result " + result + "）。", real);
         }
-        catch (ApiException e) { authError(e); }
+        catch (ApiException e) { authError(e, real); }
     }
-    private void selected(AuthorizationResult result) {
+    private void selected(AuthorizationResult result, boolean real) {
         Bundle params = result.getTokenResponseParams();
         String file = params == null ? null : params.getString("picked_file_ids");
         if (file == null || !file.matches("[A-Za-z0-9_-]+")) {
-            message("Select one Google spreadsheet to continue.");
+            message("Select one Google spreadsheet to continue.", real);
+            return;
+        }
+        if (file.equals(state.getString(real ? "file" : "realFile", ""))) {
+            message("Choose a different spreadsheet for real and test data.", real);
+            return;
+        }
+        if (real) {
+            state.edit().putString("realFile", file).putBoolean("realEnabled", true)
+                    .remove("realVerified").putString("realStatus", "Private health sheet selected.").apply();
+            SyncWorker.scheduleReal(this);
+            SyncWorker.queueReal(this);
             return;
         }
         SharedPreferences.Editor edit = state.edit();
@@ -138,18 +222,18 @@ public final class MainActivity extends Activity {
         SyncWorker.schedule(this);
         SyncWorker.queue(this, 0);
     }
-    private void authError(Exception e) {
+    private void authError(Exception e, boolean real) {
         if (e instanceof ApiException api) {
             int code = api.getStatusCode();
             String reason = com.google.android.gms.common.api.CommonStatusCodes.getStatusCodeString(code);
-            message("Google 授權未完成（" + code + " · " + reason + "）。");
+            message("Google 授權未完成（" + code + " · " + reason + "）。", real);
         } else {
-            message("Google 授權未完成，沒有收到錯誤碼。");
+            message("Google 授權未完成，沒有收到錯誤碼。", real);
         }
     }
-    private void message(String message) {
-        select.setEnabled(true);
+    private void message(String message, boolean real) {
+        if (!real) select.setEnabled(true);
         android.widget.Toast.makeText(this, message, android.widget.Toast.LENGTH_LONG).show();
-        state.edit().putString("status", message).apply();
+        state.edit().putString(real ? "realStatus" : "status", message).apply();
     }
 }
