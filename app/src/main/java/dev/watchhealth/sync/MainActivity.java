@@ -63,7 +63,7 @@ public final class MainActivity extends ComponentActivity {
             render();
         });
         label("Real watch data", 21);
-        label("讀取 Health Connect 中所有可讀的健康項目（步數、距離、熱量、心率、HRV、血氧、呼吸、睡眠分期、運動、體重體脂、血壓、血糖、體溫、VO2 max 等），從最早一筆寫到今天，之後每 15 分鐘更新。在允許畫面請按「全部允許」，並允許「讀取過去的資料」才能拿到 30 天以前的紀錄。選好一張獨立的私人試算表前不會同步。只用你自己的 Google OAuth 專案。", 16);
+        label("讀取 Health Connect 中所有可讀的健康項目（步數、距離、熱量、心率、HRV、血氧、呼吸、睡眠分期、運動、體重體脂、血壓、血糖、體溫、VO2 max 等），從最早一筆寫到今天，每天一列寫進 Daily、每小時一列寫進 Hourly，之後每 15 分鐘更新。在允許畫面請按「全部允許」，並允許「讀取過去的資料」才能拿到 30 天以前的紀錄。選好一張獨立的私人試算表前不會同步。只用你自己的 Google OAuth 專案。", 16);
         previewButton = button("Preview real data on this phone", v -> {
             if (WatchHealth.available(this)) foreground.run();
             else previewStatus.setText("Health Connect is not available.");
