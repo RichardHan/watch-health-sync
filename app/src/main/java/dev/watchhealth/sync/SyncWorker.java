@@ -57,7 +57,7 @@ public final class SyncWorker extends Worker {
     static void continueReal(Context context) {
         WorkManager.getInstance(context).enqueueUniqueWork("watch-real-continue", ExistingWorkPolicy.APPEND_OR_REPLACE,
                 new OneTimeWorkRequest.Builder(SyncWorker.class)
-                        .setInputData(new Data.Builder().putBoolean("real", true).build())
+                        .setInputData(new Data.Builder().putBoolean("real", true).putString("source", "continue").build())
                         .setConstraints(network()).build());
     }
 
@@ -70,13 +70,13 @@ public final class SyncWorker extends Worker {
         prefs(context).edit().putString("realStatus", "Real sync queued").apply();
         WorkManager.getInstance(context).enqueueUniqueWork("watch-real-now", ExistingWorkPolicy.KEEP,
                 new OneTimeWorkRequest.Builder(SyncWorker.class)
-                        .setInputData(new Data.Builder().putBoolean("real", true).build())
+                        .setInputData(new Data.Builder().putBoolean("real", true).putString("source", "manual").build())
                         .setConstraints(network()).build());
     }
 
     static void stopReal(Context context) {
         SharedPreferences.Editor edit = prefs(context).edit().putBoolean("realEnabled", false).remove("realFile")
-                .remove("realVerified").putString("realStatus", "Real sync is off");
+                .remove("realVerified").remove("realLastRun").remove("realRuns").putString("realStatus", "Real sync is off");
         resetBackfill(edit);
         edit.apply();
         WorkManager work = WorkManager.getInstance(context);
@@ -150,6 +150,13 @@ public final class SyncWorker extends Worker {
         SharedPreferences state = prefs(context);
         String file = state.getString("realFile", "");
         if (file.isEmpty() || !state.getBoolean("realEnabled", false)) return Result.success();
+        // Only the 15-minute periodic request has no source (already-enqueued periodic work keeps its
+        // old input data), so this counts how often Android really runs the background schedule.
+        if (getInputData().getString("source") == null) {
+            long now = System.currentTimeMillis();
+            state.edit().putLong("realLastRun", now)
+                    .putString("realRuns", BackgroundCheck.add(state.getString("realRuns", ""), now)).apply();
+        }
         if (file.equals(state.getString("file", ""))) {
             return realMessage(state, "Use a separate private sheet for real health data.", Result.failure());
         }
