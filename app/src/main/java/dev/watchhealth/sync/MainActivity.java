@@ -2,11 +2,16 @@ package dev.watchhealth.sync;
 
 import android.app.AlertDialog;
 import androidx.activity.ComponentActivity;
+import android.app.usage.UsageStatsManager;
+import android.content.ActivityNotFoundException;
 import android.content.Intent;
 import android.content.IntentSender;
 import android.content.SharedPreferences;
 import android.graphics.Color;
+import android.net.Uri;
 import android.os.Bundle;
+import android.os.PowerManager;
+import android.provider.Settings;
 import android.view.View;
 import android.view.WindowInsets;
 import android.widget.Button;
@@ -26,7 +31,7 @@ public final class MainActivity extends ComponentActivity {
     private static final int PICK = 101, PICK_REAL = 102;
     private static final int INK = Color.rgb(26, 48, 50);
     private LinearLayout content;
-    private TextView status, realStatus, previewStatus, inventoryStatus;
+    private TextView status, realStatus, previewStatus, inventoryStatus, backgroundStatus;
     private Button inventoryButton;
     private Button realAllow, realSelect, realRun, realStop;
     private Runnable requestHealth;
@@ -77,6 +82,9 @@ public final class MainActivity extends ComponentActivity {
         realRun = button("Sync real data now", v -> SyncWorker.queueReal(this));
         realStop = button("Stop real sync", v -> SyncWorker.stopReal(this));
         realStatus = label("", 16);
+        backgroundStatus = label("", 15);
+        button("允許背景執行（不受電池最佳化限制）", v -> allowBackground());
+        label("三星手機另外要到「設定 › 電池 › 背景使用限制」，確認本 App 不在「睡眠中的應用程式」或「深度睡眠中的應用程式」，並可加入「永不睡眠的應用程式」。", 14);
         inventoryButton = button("盤點手機上的健康資料（只讀，不上傳）", v -> inventory());
         inventoryStatus = label("列出每種資料近 30 天有幾筆、最早一筆是哪天。只顯示在手機上。", 15);
         TextView oauth = label(OAuthClientInfo.setupText(this), 14);
@@ -121,6 +129,10 @@ public final class MainActivity extends ComponentActivity {
         if (state.getBoolean("realEnabled", false)) SyncWorker.scheduleReal(this);
         render();
     }
+    @Override protected void onResume() {
+        super.onResume();
+        render();
+    }
     @Override protected void onStop() {
         state.unregisterOnSharedPreferenceChangeListener(listener);
         super.onStop();
@@ -132,6 +144,7 @@ public final class MainActivity extends ComponentActivity {
         long lastReal = state.getLong("realVerified", 0);
         realStatus.setText(state.getString("realStatus", "Real sync is off") + "\nLast verified real sync: "
                 + (lastReal == 0 ? "Never" : DateFormat.getDateTimeInstance().format(new Date(lastReal))));
+        backgroundStatus.setText(backgroundText());
         boolean connected = state.contains("file");
         boolean active = connected && !state.getBoolean("paused", false);
         run.setEnabled(active);
@@ -192,6 +205,36 @@ public final class MainActivity extends ComponentActivity {
                 inventoryButton.setEnabled(true);
             });
         }, "health-inventory").start();
+    }
+
+    private String backgroundText() {
+        long now = System.currentTimeMillis();
+        String text = BackgroundCheck.summary(state.getString("realRuns", ""), state.getLong("realLastRun", 0), now);
+        PowerManager power = getSystemService(PowerManager.class);
+        boolean exempt = power != null && power.isIgnoringBatteryOptimizations(getPackageName());
+        text += "\n電池最佳化：" + (exempt ? "已關閉，背景可正常執行" : "開啟中，Android 可能延後背景同步");
+        UsageStatsManager usage = getSystemService(UsageStatsManager.class);
+        if (usage != null) text += "\nAndroid 待機分組：" + BackgroundCheck.bucket(usage.getAppStandbyBucket());
+        return text;
+    }
+
+    /** Opens the system dialog that lets this app run in the background without battery limits. */
+    private void allowBackground() {
+        PowerManager power = getSystemService(PowerManager.class);
+        if (power != null && power.isIgnoringBatteryOptimizations(getPackageName())) {
+            android.widget.Toast.makeText(this, "已經不受電池最佳化限制。", android.widget.Toast.LENGTH_SHORT).show();
+            return;
+        }
+        try {
+            startActivity(new Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS,
+                    Uri.parse("package:" + getPackageName())));
+        } catch (ActivityNotFoundException e) {
+            try {
+                startActivity(new Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS));
+            } catch (ActivityNotFoundException ignored) {
+                android.widget.Toast.makeText(this, "這支手機沒有電池最佳化設定頁。", android.widget.Toast.LENGTH_LONG).show();
+            }
+        }
     }
 
     private static String shown(String value) { return value.isEmpty() ? "—" : value; }
