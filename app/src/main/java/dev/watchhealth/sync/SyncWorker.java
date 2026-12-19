@@ -63,7 +63,7 @@ public final class SyncWorker extends Worker {
 
     /** Forget backfill progress so the next real sync starts again from the oldest readable day. */
     static void resetBackfill(SharedPreferences.Editor edit) {
-        edit.remove("bfStart").remove("bfNext").remove("bfHistory").remove("bfWeekly").remove("bfLayout");
+        edit.remove("bfStart").remove("bfNext").remove("bfHistory").remove("bfWeekly").remove("bfLayout").remove("coverage");
     }
 
     static void queueReal(Context context) {
@@ -134,8 +134,11 @@ public final class SyncWorker extends Worker {
     }
     private static final long BUDGET_MS = 6 * 60_000L;
     private static final long WEEKLY_REFRESH_MS = 6 * 60 * 60_000L;
-    /** Sheet layout version; raising it rewrites history once so new tabs fill in. */
-    private static final int LAYOUT = 2;
+    /**
+     * Sheet layout version; raising it rewrites history once so new tabs fill in. 2 added Hourly,
+     * 3 added the Schema columns that say which columns this phone fills (built from every row written).
+     */
+    private static final int LAYOUT = 3;
 
     private boolean stillSelected(SharedPreferences state, String file) {
         return !isStopped() && state.getBoolean("realEnabled", false) && file.equals(state.getString("realFile", ""));
@@ -173,7 +176,7 @@ public final class SyncWorker extends Worker {
             LocalDate today = LocalDate.now(TAIPEI);
 
             boolean history = WatchHealth.historyGranted(context);
-            // Layout 2 added the Hourly tab, so an existing install walks its history once more.
+            // A newer layout (Hourly tab, Schema coverage) makes an existing install walk its history once more.
             if (!state.contains("bfNext") || state.getInt("bfLayout", 1) < LAYOUT
                     || (history && !state.getBoolean("bfHistory", false))) {
                 LocalDate earliest = WatchHealth.earliestDay(context);
@@ -190,6 +193,8 @@ public final class SyncWorker extends Worker {
             if (cursor.isBefore(first)) cursor = first;
             boolean backfilling = next.isBefore(refresh);
 
+            Coverage coverage = Coverage.parse(state.getString("coverage", ""));
+            java.util.Set<String> granted = WatchHealth.grantedTypes(context);
             List<List<String>> daily = new ArrayList<>();
             List<List<String>> hourly = new ArrayList<>();
             List<List<String>> events = new ArrayList<>();
@@ -207,8 +212,14 @@ public final class SyncWorker extends Worker {
                 boolean timeUp = android.os.SystemClock.elapsedRealtime() - started > BUDGET_MS;
                 if (pending >= 366 || cursor.isAfter(today) || timeUp) {
                     if (!stillSelected(state, file)) return Result.success();
-                    book.sync(file, HealthTables.tabs(daily, hourly, events));
-                    SharedPreferences.Editor edit = state.edit().putString("bfNext", cursor.toString());
+                    Coverage seen = coverage.copy();
+                    seen.addRows(HealthTables.DAILY, HealthTables.dailyHeader(), daily);
+                    seen.addRows(HealthTables.HOURLY, HealthTables.hourlyHeader(), hourly);
+                    seen.addEvents(events);
+                    book.sync(file, HealthTables.tabs(daily, hourly, events, new HealthTables.PhoneInfo(seen, granted, today)));
+                    coverage = seen;
+                    SharedPreferences.Editor edit = state.edit().putString("bfNext", cursor.toString())
+                            .putString("coverage", coverage.serialize());
                     if (cursor.isAfter(today)) {
                         edit.putLong("realVerified", System.currentTimeMillis());
                         if (weekly) edit.putLong("bfWeekly", System.currentTimeMillis());

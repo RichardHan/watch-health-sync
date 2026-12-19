@@ -12,7 +12,7 @@ public class HealthTablesTest {
             var names = HealthTables.header(columns);
             assertEquals(names.size(), new HashSet<>(names).size());
             for (String name : names) assertTrue(name, name.matches("[a-z0-9_]+"));
-            for (String[] column : columns) assertEquals(3, column.length);
+            for (String[] column : columns) assertEquals(4, column.length);
         }
         assertEquals("date", HealthTables.dailyHeader().get(0));
         assertEquals("event_id", HealthTables.eventsHeader().get(0));

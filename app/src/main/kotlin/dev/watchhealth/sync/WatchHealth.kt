@@ -139,6 +139,14 @@ object WatchHealth {
     }
 
     @Suppress("UNCHECKED_CAST")
+    /** Simple names of the record types real sync may read now, for the Schema tab. */
+    @JvmStatic
+    fun grantedTypes(context: Context): Set<String> = runBlocking {
+        val client = HealthConnectClient.getOrCreate(context)
+        val granted = client.permissionController.getGrantedPermissions()
+        typesOn(client).filter { read(it.first) in granted }.mapNotNull { it.first.simpleName }.toSet()
+    }
+
     private fun request(type: KClass<out Record>, range: TimeRangeFilter, pageSize: Int, token: String? = null) =
         ReadRecordsRequest(
             recordType = type as KClass<Record>, timeRangeFilter = range,

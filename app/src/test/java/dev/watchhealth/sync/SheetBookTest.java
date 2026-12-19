@@ -139,7 +139,7 @@ public class SheetBookTest {
         assertTrue(secondRow.get(3) instanceof Number);
         server.takeRequest();
         var verify = server.takeRequest().getRequestUrl().queryParameterValues("ranges");
-        assertEquals(List.of("'Daily'!A2:AS1201", "'Schema'!A2:E" + (HealthTables.schemaRows().size() + 1)), verify);
+        assertEquals(List.of("'Daily'!A2:AS1201", "'Schema'!A2:I" + (HealthTables.schemaRows().size() + 1)), verify);
         JSONArray sort = new JSONObject(server.takeRequest().getBody().readUtf8()).getJSONArray("requests");
         assertEquals(1, sort.length());
         assertEquals(11, sort.getJSONObject(0).getJSONObject("sortRange").getJSONObject("range").getInt("sheetId"));
