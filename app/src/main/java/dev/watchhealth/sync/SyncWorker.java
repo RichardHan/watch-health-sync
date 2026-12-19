@@ -57,26 +57,26 @@ public final class SyncWorker extends Worker {
     static void continueReal(Context context) {
         WorkManager.getInstance(context).enqueueUniqueWork("watch-real-continue", ExistingWorkPolicy.APPEND_OR_REPLACE,
                 new OneTimeWorkRequest.Builder(SyncWorker.class)
-                        .setInputData(new Data.Builder().putBoolean("real", true).build())
+                        .setInputData(new Data.Builder().putBoolean("real", true).putString("source", "continue").build())
                         .setConstraints(network()).build());
     }
 
     /** Forget backfill progress so the next real sync starts again from the oldest readable day. */
     static void resetBackfill(SharedPreferences.Editor edit) {
-        edit.remove("bfStart").remove("bfNext").remove("bfHistory").remove("bfWeekly");
+        edit.remove("bfStart").remove("bfNext").remove("bfHistory").remove("bfWeekly").remove("bfLayout").remove("coverage");
     }
 
     static void queueReal(Context context) {
         prefs(context).edit().putString("realStatus", "Real sync queued").apply();
         WorkManager.getInstance(context).enqueueUniqueWork("watch-real-now", ExistingWorkPolicy.KEEP,
                 new OneTimeWorkRequest.Builder(SyncWorker.class)
-                        .setInputData(new Data.Builder().putBoolean("real", true).build())
+                        .setInputData(new Data.Builder().putBoolean("real", true).putString("source", "manual").build())
                         .setConstraints(network()).build());
     }
 
     static void stopReal(Context context) {
         SharedPreferences.Editor edit = prefs(context).edit().putBoolean("realEnabled", false).remove("realFile")
-                .remove("realVerified").putString("realStatus", "Real sync is off");
+                .remove("realVerified").remove("realLastRun").remove("realRuns").putString("realStatus", "Real sync is off");
         resetBackfill(edit);
         edit.apply();
         WorkManager work = WorkManager.getInstance(context);
@@ -134,6 +134,11 @@ public final class SyncWorker extends Worker {
     }
     private static final long BUDGET_MS = 6 * 60_000L;
     private static final long WEEKLY_REFRESH_MS = 6 * 60 * 60_000L;
+    /**
+     * Sheet layout version; raising it rewrites history once so new tabs fill in. 2 added Hourly,
+     * 3 added the Schema columns that say which columns this phone fills (built from every row written).
+     */
+    private static final int LAYOUT = 3;
 
     private boolean stillSelected(SharedPreferences state, String file) {
         return !isStopped() && state.getBoolean("realEnabled", false) && file.equals(state.getString("realFile", ""));
@@ -150,6 +155,13 @@ public final class SyncWorker extends Worker {
         SharedPreferences state = prefs(context);
         String file = state.getString("realFile", "");
         if (file.isEmpty() || !state.getBoolean("realEnabled", false)) return Result.success();
+        // Only the 15-minute periodic request has no source (already-enqueued periodic work keeps its
+        // old input data), so this counts how often Android really runs the background schedule.
+        if (getInputData().getString("source") == null) {
+            long now = System.currentTimeMillis();
+            state.edit().putLong("realLastRun", now)
+                    .putString("realRuns", BackgroundCheck.add(state.getString("realRuns", ""), now)).apply();
+        }
         if (file.equals(state.getString("file", ""))) {
             return realMessage(state, "Use a separate private sheet for real health data.", Result.failure());
         }
@@ -164,12 +176,14 @@ public final class SyncWorker extends Worker {
             LocalDate today = LocalDate.now(TAIPEI);
 
             boolean history = WatchHealth.historyGranted(context);
-            if (!state.contains("bfNext") || (history && !state.getBoolean("bfHistory", false))) {
+            // A newer layout (Hourly tab, Schema coverage) makes an existing install walk its history once more.
+            if (!state.contains("bfNext") || state.getInt("bfLayout", 1) < LAYOUT
+                    || (history && !state.getBoolean("bfHistory", false))) {
                 LocalDate earliest = WatchHealth.earliestDay(context);
                 if (earliest == null) return realMessage(state,
                         "Health Connect 裡沒有可讀的資料。請確認 Samsung Health 已允許寫入 Health Connect，並開啟一次 Samsung Health。", Result.success());
                 state.edit().putString("bfStart", earliest.toString()).putString("bfNext", earliest.toString())
-                        .putBoolean("bfHistory", history).apply();
+                        .putBoolean("bfHistory", history).putInt("bfLayout", LAYOUT).apply();
             }
             LocalDate first = LocalDate.parse(state.getString("bfStart", today.toString()));
             LocalDate next = LocalDate.parse(state.getString("bfNext", today.toString()));
@@ -179,7 +193,10 @@ public final class SyncWorker extends Worker {
             if (cursor.isBefore(first)) cursor = first;
             boolean backfilling = next.isBefore(refresh);
 
+            Coverage coverage = Coverage.parse(state.getString("coverage", ""));
+            java.util.Set<String> granted = WatchHealth.grantedTypes(context);
             List<List<String>> daily = new ArrayList<>();
+            List<List<String>> hourly = new ArrayList<>();
             List<List<String>> events = new ArrayList<>();
             int pending = 0;
             while (!cursor.isAfter(today)) {
@@ -188,14 +205,21 @@ public final class SyncWorker extends Worker {
                 if (to.isAfter(today)) to = today;
                 HealthBatch batch = WatchHealth.collect(context, cursor, to, today);
                 daily.addAll(batch.daily);
+                hourly.addAll(batch.hourly);
                 events.addAll(batch.events);
                 pending += (int) (to.toEpochDay() - cursor.toEpochDay()) + 1;
                 cursor = to.plusDays(1);
                 boolean timeUp = android.os.SystemClock.elapsedRealtime() - started > BUDGET_MS;
                 if (pending >= 366 || cursor.isAfter(today) || timeUp) {
                     if (!stillSelected(state, file)) return Result.success();
-                    book.sync(file, HealthTables.tabs(daily, events));
-                    SharedPreferences.Editor edit = state.edit().putString("bfNext", cursor.toString());
+                    Coverage seen = coverage.copy();
+                    seen.addRows(HealthTables.DAILY, HealthTables.dailyHeader(), daily);
+                    seen.addRows(HealthTables.HOURLY, HealthTables.hourlyHeader(), hourly);
+                    seen.addEvents(events);
+                    book.sync(file, HealthTables.tabs(daily, hourly, events, new HealthTables.PhoneInfo(seen, granted, today)));
+                    coverage = seen;
+                    SharedPreferences.Editor edit = state.edit().putString("bfNext", cursor.toString())
+                            .putString("coverage", coverage.serialize());
                     if (cursor.isAfter(today)) {
                         edit.putLong("realVerified", System.currentTimeMillis());
                         if (weekly) edit.putLong("bfWeekly", System.currentTimeMillis());
@@ -204,6 +228,7 @@ public final class SyncWorker extends Worker {
                     }
                     edit.apply();
                     daily.clear();
+                    hourly.clear();
                     events.clear();
                     pending = 0;
                     if (timeUp) break;
@@ -213,7 +238,7 @@ public final class SyncWorker extends Worker {
                 continueReal(context);
                 return Result.success();
             }
-            return realMessage(state, (backfilling ? "歷史資料補完。" : "") + "Daily 分頁從 " + first + " 寫到 " + today
+            return realMessage(state, (backfilling ? "歷史資料補完。" : "") + "Daily 和 Hourly 分頁從 " + first + " 寫到 " + today
                     + (history ? "" : "（沒有允許讀取過去資料，只到 Health Connect 允許的 30 天）"), Result.success());
         } catch (Sheets.HttpError error) {
             if (error.status != 408 && error.status != 429 && error.status < 500)
