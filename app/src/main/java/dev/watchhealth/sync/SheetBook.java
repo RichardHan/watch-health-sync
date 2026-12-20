@@ -30,17 +30,30 @@ final class SheetBook {
         final List<List<String>> rows;
         final int volatileColumn;
         final int sortColumn;
+        /** Most data rows kept; past it the oldest rows (lowest sort key) are deleted. 0 = no limit. */
+        final int maxRows;
 
         Tab(String name, List<String> header, List<List<String>> rows, int volatileColumn, int sortColumn) {
+            this(name, header, rows, volatileColumn, sortColumn, 0);
+        }
+
+        Tab(String name, List<String> header, List<List<String>> rows, int volatileColumn, int sortColumn, int maxRows) {
             this.name = name;
             this.header = header;
             this.rows = rows;
             this.volatileColumn = volatileColumn;
             this.sortColumn = sortColumn;
+            this.maxRows = maxRows;
         }
 
         String range() { return "'" + name + "'!A:" + column(header.size()); }
+        String keys() { return "'" + name + "'!A:A"; }
+        String headerRange() { return "'" + name + "'!A1:" + column(header.size()) + "1"; }
+        String rows(int first, int last) { return "'" + name + "'!A" + first + ":" + column(header.size()) + last; }
     }
+
+    /** Above this many separate row ranges a tab is read whole instead. */
+    static final int MAX_RANGES_PER_TAB = 20;
 
     /** 1 -> A, 26 -> Z, 27 -> AA. */
     static String column(int number) {
@@ -163,12 +176,25 @@ final class SheetBook {
         for (int t : appended) {
             Tab tab = tabs.get(t);
             if (tab.sortColumn < 0) continue;
+            int sheetId = grid.get(tab.name)[0];
             sort.put(new JSONObject().put("sortRange", new JSONObject()
-                    .put("range", new JSONObject().put("sheetId", grid.get(tab.name)[0]).put("startRowIndex", 1))
+                    .put("range", new JSONObject().put("sheetId", sheetId).put("startRowIndex", 1))
                     .put("sortSpecs", new JSONArray().put(new JSONObject()
                             .put("dimensionIndex", tab.sortColumn).put("sortOrder", "ASCENDING")))));
+            // Oldest first after the sort, so the rows past the limit are the oldest ones.
+            int extra = dataRows(after.get(t)) - tab.maxRows;
+            if (tab.maxRows > 0 && extra > 0) sort.put(new JSONObject().put("deleteDimension", new JSONObject()
+                    .put("range", new JSONObject().put("sheetId", sheetId).put("dimension", "ROWS")
+                            .put("startIndex", 1).put("endIndex", 1 + extra))));
         }
         if (sort.length() > 0) request(book + ":batchUpdate", new JSONObject().put("requests", sort));
+    }
+
+    /** Rows under the header that hold a key. */
+    static int dataRows(List<List<String>> table) {
+        int count = 0;
+        for (int i = 1; i < table.size(); i++) if (!table.get(i).isEmpty() && !table.get(i).get(0).isEmpty()) count++;
+        return count;
     }
 
     private static int indexOf(List<Tab> tabs, String name) {
@@ -212,13 +238,70 @@ final class SheetBook {
         return cells;
     }
 
+    /**
+     * Reads each tab's header and key column, then only the rows whose keys are about to be
+     * written. Rows not fetched hold just their key, which is all the diff needs for them.
+     */
     private List<List<List<String>>> read(String book, List<Tab> tabs) throws IOException, JSONException {
-        StringBuilder url = new StringBuilder(book).append("/values:batchGet?valueRenderOption=UNFORMATTED_VALUE");
-        for (Tab tab : tabs) url.append("&ranges=").append(URLEncoder.encode(tab.range(), "UTF-8").replace("+", "%20"));
-        JSONArray ranges = request(url.toString(), null).optJSONArray("valueRanges");
+        List<String> first = new ArrayList<>();
+        for (Tab tab : tabs) {
+            first.add(tab.headerRange());
+            first.add(tab.keys());
+        }
+        List<List<List<String>>> parts = batchGet(book, first);
         List<List<List<String>>> result = new ArrayList<>();
+        List<String> wanted = new ArrayList<>();
+        List<int[]> owners = new ArrayList<>(); // tab, first row index (0-based), last row index
         for (int t = 0; t < tabs.size(); t++) {
-            JSONArray values = ranges == null || t >= ranges.length() ? null : ranges.getJSONObject(t).optJSONArray("values");
+            Tab tab = tabs.get(t);
+            List<List<String>> header = parts.get(2 * t);
+            List<List<String>> keys = parts.get(2 * t + 1);
+            List<List<String>> table = new ArrayList<>();
+            for (List<String> key : keys) table.add(key.isEmpty() ? new ArrayList<>() : new ArrayList<>(key.subList(0, 1)));
+            if (!table.isEmpty()) table.set(0, header.isEmpty() ? new ArrayList<>() : header.get(0));
+            else if (!header.isEmpty()) table.add(header.get(0));
+            result.add(table);
+
+            java.util.Set<String> desired = new java.util.HashSet<>();
+            for (List<String> row : tab.rows) desired.add(row.get(0));
+            List<int[]> spans = new ArrayList<>();
+            for (int i = 1; i < table.size(); i++) {
+                List<String> row = table.get(i);
+                if (row.isEmpty() || !desired.contains(row.get(0))) continue;
+                int[] last = spans.isEmpty() ? null : spans.get(spans.size() - 1);
+                if (last != null && last[1] == i - 1) last[1] = i;
+                else spans.add(new int[]{i, i});
+            }
+            if (spans.size() > MAX_RANGES_PER_TAB) {
+                spans.clear();
+                spans.add(new int[]{1, table.size() - 1});
+            }
+            for (int[] span : spans) {
+                wanted.add(tab.rows(span[0] + 1, span[1] + 1));
+                owners.add(new int[]{t, span[0], span[1]});
+            }
+        }
+        if (wanted.isEmpty()) return result;
+        List<List<List<String>>> rows = batchGet(book, wanted);
+        for (int r = 0; r < owners.size(); r++) {
+            int[] owner = owners.get(r);
+            List<List<String>> table = result.get(owner[0]);
+            List<List<String>> values = rows.get(r);
+            for (int i = owner[1]; i <= owner[2]; i++) {
+                int offset = i - owner[1];
+                if (offset < values.size() && !values.get(offset).isEmpty()) table.set(i, values.get(offset));
+            }
+        }
+        return result;
+    }
+
+    private List<List<List<String>>> batchGet(String book, List<String> ranges) throws IOException, JSONException {
+        StringBuilder url = new StringBuilder(book).append("/values:batchGet?valueRenderOption=UNFORMATTED_VALUE");
+        for (String range : ranges) url.append("&ranges=").append(URLEncoder.encode(range, "UTF-8").replace("+", "%20"));
+        JSONArray found = request(url.toString(), null).optJSONArray("valueRanges");
+        List<List<List<String>>> result = new ArrayList<>();
+        for (int t = 0; t < ranges.size(); t++) {
+            JSONArray values = found == null || t >= found.length() ? null : found.getJSONObject(t).optJSONArray("values");
             List<List<String>> rows = new ArrayList<>();
             for (int i = 0; values != null && i < values.length(); i++) {
                 JSONArray cells = values.getJSONArray(i);

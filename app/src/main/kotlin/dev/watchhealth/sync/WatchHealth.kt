@@ -21,11 +21,16 @@ import java.time.Duration
 import java.time.Instant
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
+import java.time.temporal.ChronoUnit
 import kotlin.coroutines.cancellation.CancellationException
 import kotlin.reflect.KClass
 
-/** Daily rows and event rows for one date range, ready for [HealthTables.tabs]. */
-class HealthBatch(@JvmField val daily: List<List<String>>, @JvmField val events: List<List<String>>)
+/** Daily, hourly and event rows for one date range, ready for [HealthTables.tabs]. */
+class HealthBatch(
+    @JvmField val daily: List<List<String>>,
+    @JvmField val hourly: List<List<String>>,
+    @JvmField val events: List<List<String>>,
+)
 
 /**
  * Reads Health Connect. The local 3-day preview keeps to Samsung Health; real sync reads every
@@ -134,6 +139,14 @@ object WatchHealth {
     }
 
     @Suppress("UNCHECKED_CAST")
+    /** Simple names of the record types real sync may read now, for the Schema tab. */
+    @JvmStatic
+    fun grantedTypes(context: Context): Set<String> = runBlocking {
+        val client = HealthConnectClient.getOrCreate(context)
+        val granted = client.permissionController.getGrantedPermissions()
+        typesOn(client).filter { read(it.first) in granted }.mapNotNull { it.first.simpleName }.toSet()
+    }
+
     private fun request(type: KClass<out Record>, range: TimeRangeFilter, pageSize: Int, token: String? = null) =
         ReadRecordsRequest(
             recordType = type as KClass<Record>, timeRangeFilter = range,
@@ -198,7 +211,13 @@ object WatchHealth {
         fun avg(): Double = sum / count
     }
 
-    /** Daily summaries and events for Taipei days [from, to]; keep a range to about a month. */
+    /** Hourly keys that do not create a row alone: Health Connect fills basal energy into every hour. */
+    private val FILLER = setOf("total_kcal", "basal_kcal")
+
+    /** Readings without an aggregate that also get an hourly average. */
+    private val HOURLY_STATS = setOf("hrv_rmssd_avg_ms", "spo2", "respiratory_rate_avg_brpm", "skin_temp_delta_avg_c")
+
+    /** Daily summaries, hourly rows and events for Taipei days [from, to]; keep a range to about a month. */
     @JvmStatic
     fun collect(context: Context, from: LocalDate, to: LocalDate, today: LocalDate): HealthBatch = runBlocking {
         val client = HealthConnectClient.getOrCreate(context)
@@ -209,14 +228,34 @@ object WatchHealth {
         val range = TimeRangeFilter.between(start, end)
         val values = sortedMapOf<LocalDate, MutableMap<String, String>>()
         val stats = HashMap<Pair<LocalDate, String>, Stat>()
+        val hours = sortedMapOf<Instant, MutableMap<String, String>>()
+        val hourStats = HashMap<Pair<Instant, String>, Stat>()
+        val clock = HashMap<Pair<Instant, String>, Double>()
         val events = ArrayList<List<String>>()
 
         fun put(date: LocalDate, key: String, value: String?) {
             if (value != null && !date.isBefore(from) && !date.isAfter(to))
                 values.getOrPut(date) { mutableMapOf() }[key] = value
         }
+        fun hput(hour: Instant, key: String, value: String?) {
+            if (value != null && hour >= start && hour < end) hours.getOrPut(hour) { mutableMapOf() }[key] = value
+        }
         fun stat(at: Instant, key: String, value: Double) {
-            if (value.isFinite()) stats.getOrPut(day(at) to key) { Stat() }.add(value, at)
+            if (!value.isFinite()) return
+            stats.getOrPut(day(at) to key) { Stat() }.add(value, at)
+            if (key in HOURLY_STATS && at >= start && at < end)
+                hourStats.getOrPut(at.truncatedTo(ChronoUnit.HOURS) to key) { Stat() }.add(value, at)
+        }
+        // Taipei is a whole number of hours from UTC, so UTC hours are Taipei clock hours.
+        fun spread(begin: Instant, until: Instant, key: String) {
+            var t = maxOf(begin, start)
+            val stop = minOf(until, end)
+            while (t < stop) {
+                val hour = t.truncatedTo(ChronoUnit.HOURS)
+                val next = minOf(hour.plus(Duration.ofHours(1)), stop)
+                clock.merge(hour to key, Duration.between(t, next).seconds / 60.0) { a, b -> a + b }
+                t = next
+            }
         }
         fun event(record: Record, type: String, s: Instant, e: Instant, minutes: String, value: String?, unit: String,
                   value2: String?, unit2: String, detail: String) {
@@ -225,9 +264,9 @@ object WatchHealth {
                 value ?: "", if (value == null) "" else unit, value2 ?: "", if (value2 == null) "" else unit2,
                 detail, record.metadata.dataOrigin.packageName)
         }
-        suspend fun each(type: KClass<out Record>, since: Instant, block: (Record) -> Unit) {
+        suspend fun eachIn(type: KClass<out Record>, since: Instant, until: Instant, block: (Record) -> Unit) {
             if (!has(type)) return
-            val filter = TimeRangeFilter.between(since, end)
+            val filter = TimeRangeFilter.between(since, until)
             var token: String? = null
             do {
                 val page = client.readRecords(request(type, filter, 1000, token))
@@ -235,6 +274,7 @@ object WatchHealth {
                 token = page.pageToken
             } while (token != null)
         }
+        suspend fun each(type: KClass<out Record>, since: Instant, block: (Record) -> Unit) = eachIn(type, since, end, block)
 
         // Totals and averages that Health Connect computes per Taipei day (fixed +08:00, no DST).
         val metrics = mutableSetOf<AggregateMetric<*>>()
@@ -283,6 +323,39 @@ object WatchHealth {
                 put(d, "protein_g", r[NutritionRecord.PROTEIN_TOTAL]?.let { num(it.inGrams, 1) })
                 put(d, "carbs_g", r[NutritionRecord.TOTAL_CARBOHYDRATE_TOTAL]?.let { num(it.inGrams, 1) })
                 put(d, "fat_g", r[NutritionRecord.TOTAL_FAT_TOTAL]?.let { num(it.inGrams, 1) })
+            }
+        }
+
+        // The same totals per clock hour.
+        val hourMetrics = metrics.filterTo(mutableSetOf<AggregateMetric<*>>()) {
+            it != RestingHeartRateRecord.BPM_AVG && it != NutritionRecord.PROTEIN_TOTAL
+                    && it != NutritionRecord.TOTAL_CARBOHYDRATE_TOTAL && it != NutritionRecord.TOTAL_FAT_TOTAL
+        }
+        // A week of hours per request keeps each request to 168 slices.
+        var week = start
+        while (hourMetrics.isNotEmpty() && week < end) {
+            val weekEnd = minOf(week.plus(Duration.ofDays(7)), end)
+            val groups = client.aggregateGroupByDuration(
+                AggregateGroupByDurationRequest(metrics = hourMetrics, timeRangeFilter = TimeRangeFilter.between(week, weekEnd),
+                    timeRangeSlicer = Duration.ofHours(1))
+            )
+            week = weekEnd
+            for (group in groups) {
+                val h = group.startTime.truncatedTo(ChronoUnit.HOURS)
+                val r = group.result
+                hput(h, "steps", r[StepsRecord.COUNT_TOTAL]?.takeIf { it > 0 }?.toString())
+                hput(h, "distance_m", r[DistanceRecord.DISTANCE_TOTAL]?.takeIf { it.inMeters > 0 }?.let { num(it.inMeters, 1) })
+                hput(h, "floors", r[FloorsClimbedRecord.FLOORS_CLIMBED_TOTAL]?.takeIf { it > 0 }?.let { num(it, 1) })
+                hput(h, "elevation_gained_m", r[ElevationGainedRecord.ELEVATION_GAINED_TOTAL]?.takeIf { it.inMeters > 0 }?.let { num(it.inMeters, 1) })
+                hput(h, "active_kcal", r[ActiveCaloriesBurnedRecord.ACTIVE_CALORIES_TOTAL]?.takeIf { it.inKilocalories > 0 }?.let { num(it.inKilocalories, 1) })
+                hput(h, "total_kcal", r[TotalCaloriesBurnedRecord.ENERGY_TOTAL]?.let { num(it.inKilocalories, 1) })
+                hput(h, "basal_kcal", r[BasalMetabolicRateRecord.BASAL_CALORIES_TOTAL]?.let { num(it.inKilocalories, 1) })
+                hput(h, "hr_avg_bpm", r[HeartRateRecord.BPM_AVG]?.toString())
+                hput(h, "hr_min_bpm", r[HeartRateRecord.BPM_MIN]?.toString())
+                hput(h, "hr_max_bpm", r[HeartRateRecord.BPM_MAX]?.toString())
+                hput(h, "hr_samples", r[HeartRateRecord.MEASUREMENTS_COUNT]?.takeIf { it > 0 }?.toString())
+                hput(h, "hydration_l", r[HydrationRecord.VOLUME_TOTAL]?.takeIf { it.inLiters > 0 }?.let { num(it.inLiters, 2) })
+                hput(h, "nutrition_kcal", r[NutritionRecord.ENERGY_TOTAL]?.takeIf { it.inKilocalories > 0 }?.let { num(it.inKilocalories, 1) })
             }
         }
 
@@ -360,8 +433,22 @@ object WatchHealth {
 
         // Sleep counts on the day you woke up; read a day earlier to catch sessions that cross midnight.
         val sleep = HashMap<LocalDate, DoubleArray>() // session, asleep, awake, light, deep, rem
-        each(SleepSessionRecord::class, start.minus(Duration.ofDays(1))) {
+        eachIn(SleepSessionRecord::class, start.minus(Duration.ofDays(1)), end.plus(Duration.ofDays(1))) {
             val r = it as SleepSessionRecord
+            // Hourly sleep is by clock time, clipped to this range so nothing is counted twice.
+            if (r.stages.isEmpty()) spread(r.startTime, r.endTime, "sleep_asleep_min")
+            for (stage in r.stages) {
+                val keys = when (stage.stage) {
+                    SleepSessionRecord.STAGE_TYPE_LIGHT -> listOf("sleep_light_min", "sleep_asleep_min")
+                    SleepSessionRecord.STAGE_TYPE_DEEP -> listOf("sleep_deep_min", "sleep_asleep_min")
+                    SleepSessionRecord.STAGE_TYPE_REM -> listOf("sleep_rem_min", "sleep_asleep_min")
+                    SleepSessionRecord.STAGE_TYPE_SLEEPING -> listOf("sleep_asleep_min")
+                    SleepSessionRecord.STAGE_TYPE_AWAKE, SleepSessionRecord.STAGE_TYPE_AWAKE_IN_BED,
+                    SleepSessionRecord.STAGE_TYPE_OUT_OF_BED -> listOf("sleep_awake_min")
+                    else -> emptyList()
+                }
+                for (key in keys) spread(stage.startTime, stage.endTime, key)
+            }
             if (r.endTime >= start && r.endTime < end) {
                 val m = DoubleArray(6)
                 m[0] = Duration.between(r.startTime, r.endTime).seconds / 60.0
@@ -398,8 +485,10 @@ object WatchHealth {
         }
 
         val exercise = HashMap<LocalDate, DoubleArray>() // count, minutes
-        each(ExerciseSessionRecord::class, start) {
+        eachIn(ExerciseSessionRecord::class, start.minus(Duration.ofDays(1)), end.plus(Duration.ofDays(1))) {
             val r = it as ExerciseSessionRecord
+            spread(r.startTime, r.endTime, "exercise_min")
+            if (r.startTime < start || r.startTime >= end) return@eachIn
             val minutes = Duration.between(r.startTime, r.endTime).seconds / 60.0
             val total = exercise.getOrPut(day(r.startTime)) { DoubleArray(2) }
             total[0] += 1.0
@@ -429,9 +518,24 @@ object WatchHealth {
             }
         }
 
-        val updatedAt = time(Instant.now())
+        for ((key, s) in hourStats) {
+            val (h, name) = key
+            if (name == "spo2") {
+                hput(h, "spo2_avg_pct", num(s.avg(), 1))
+                hput(h, "spo2_min_pct", num(s.min, 1))
+            } else hput(h, name, num(s.avg(), 2))
+        }
+        for ((key, m) in clock) {
+            val (h, name) = key
+            if (m >= 0.5) hput(h, name, num(m, 0))
+        }
+
+        val now = Instant.now()
+        val updatedAt = time(now)
         val daily = values.map { (d, v) -> HealthTables.dailyRow(d.toString(), d.isBefore(today), updatedAt, v) }
-        HealthBatch(daily, events)
+        val hourly = hours.filterValues { v -> v.keys.any { it !in FILLER } }
+            .map { (h, v) -> HealthTables.hourlyRow(time(h), !h.plus(Duration.ofHours(1)).isAfter(now), updatedAt, v) }
+        HealthBatch(daily, hourly, events)
     }
 
     private val exerciseNames: Map<Int, String> by lazy {
