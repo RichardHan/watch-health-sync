@@ -433,6 +433,7 @@ object WatchHealth {
 
         // Sleep counts on the day you woke up; read a day earlier to catch sessions that cross midnight.
         val sleep = HashMap<LocalDate, DoubleArray>() // session, asleep, awake, light, deep, rem
+        val sleepWindows = ArrayList<Triple<LocalDate, Instant, Instant>>() // wake day, start, end
         eachIn(SleepSessionRecord::class, start.minus(Duration.ofDays(1)), end.plus(Duration.ofDays(1))) {
             val r = it as SleepSessionRecord
             // Hourly sleep is by clock time, clipped to this range so nothing is counted twice.
@@ -450,6 +451,7 @@ object WatchHealth {
                 for (key in keys) spread(stage.startTime, stage.endTime, key)
             }
             if (r.endTime >= start && r.endTime < end) {
+                sleepWindows += Triple(day(r.endTime), r.startTime, r.endTime)
                 val m = DoubleArray(6)
                 m[0] = Duration.between(r.startTime, r.endTime).seconds / 60.0
                 for (stage in r.stages) {
@@ -482,6 +484,29 @@ object WatchHealth {
                 put(d, "sleep_deep_min", num(m[4], 0))
                 put(d, "sleep_rem_min", num(m[5], 0))
             }
+        }
+
+        // Heart rate while asleep, on the wake date. Samsung Health writes no RestingHeartRateRecord or
+        // HeartRateVariabilityRmssdRecord, so the lowest sustained sleeping heart rate stands in for resting.
+        val sleepHr = HashMap<LocalDate, java.util.TreeMap<Long, MutableSet<Long>>>()
+        for ((wake, s, e) in sleepWindows) {
+            val byTime = sleepHr.getOrPut(wake) { java.util.TreeMap() }
+            eachIn(HeartRateRecord::class, s, e) {
+                val r = it as HeartRateRecord
+                for (sample in r.samples) {
+                    if (sample.time >= s && sample.time < e)
+                        byTime.getOrPut(sample.time.epochSecond) { linkedSetOf() }.add(sample.beatsPerMinute)
+                }
+            }
+        }
+        for ((d, byTime) in sleepHr) {
+            // If two records disagree at one timestamp, do not count it.
+            val readings = java.util.TreeMap<Long, Long>()
+            for ((t, v) in byTime) v.singleOrNull()?.let { readings[t] = it }
+            val h = SleepHeart.of(readings) ?: continue
+            put(d, "sleep_hr_avg_bpm", num(h.average, 1))
+            put(d, "sleep_hr_min_bpm", num(h.lowest, 0))
+            put(d, "resting_hr_est_bpm", h.restingEstimate?.let { num(it, 1) })
         }
 
         val exercise = HashMap<LocalDate, DoubleArray>() // count, minutes

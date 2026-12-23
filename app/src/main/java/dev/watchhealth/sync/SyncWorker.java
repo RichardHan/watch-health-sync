@@ -136,9 +136,10 @@ public final class SyncWorker extends Worker {
     private static final long WEEKLY_REFRESH_MS = 6 * 60 * 60_000L;
     /**
      * Sheet layout version; raising it rewrites history once so new tabs fill in. 2 added Hourly,
-     * 3 added the Schema columns that say which columns this phone fills (built from every row written).
+     * 3 added the Schema columns that say which columns this phone fills (built from every row written),
+     * 4 added the sleep heart-rate columns and the resting heart-rate estimate to Daily.
      */
-    private static final int LAYOUT = 3;
+    private static final int LAYOUT = 4;
 
     private boolean stillSelected(SharedPreferences state, String file) {
         return !isStopped() && state.getBoolean("realEnabled", false) && file.equals(state.getString("realFile", ""));

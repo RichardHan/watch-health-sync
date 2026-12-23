@@ -38,11 +38,11 @@ final class HealthTables {
             {"hr_min_bpm", "bpm", "Lowest heart-rate sample.", "HeartRateRecord (daily aggregate BPM_MIN)"},
             {"hr_max_bpm", "bpm", "Highest heart-rate sample.", "HeartRateRecord (daily aggregate BPM_MAX)"},
             {"hr_samples", "count", "Number of heart-rate samples.", "HeartRateRecord (daily aggregate MEASUREMENTS_COUNT)"},
-            {"resting_hr_bpm", "bpm", "Average resting heart rate.", "RestingHeartRateRecord (daily aggregate BPM_AVG)"},
-            {"hrv_rmssd_avg_ms", "ms", "Average heart rate variability (RMSSD).", "HeartRateVariabilityRmssdRecord (mean of readings)"},
+            {"resting_hr_bpm", "bpm", "Average resting heart rate, only from apps that write it to Health Connect. Samsung Health (Galaxy Watch) does not write this to Health Connect, so with Samsung alone it stays blank; use resting_hr_est_bpm instead.", "RestingHeartRateRecord (daily aggregate BPM_AVG)"},
+            {"hrv_rmssd_avg_ms", "ms", "Average heart rate variability (RMSSD), only from apps that write it to Health Connect. Samsung Health (Galaxy Watch) does not write this to Health Connect, so with Samsung alone it stays blank. It cannot be worked out from heart-rate samples.", "HeartRateVariabilityRmssdRecord (mean of readings)"},
             {"spo2_avg_pct", "%", "Average blood oxygen saturation.", "OxygenSaturationRecord (mean of readings)"},
             {"spo2_min_pct", "%", "Lowest blood oxygen saturation reading.", "OxygenSaturationRecord (lowest reading)"},
-            {"respiratory_rate_avg_brpm", "breaths/min", "Average respiratory rate.", "RespiratoryRateRecord (mean of readings)"},
+            {"respiratory_rate_avg_brpm", "breaths/min", "Average respiratory rate, only from apps that write it to Health Connect. Samsung Health (Galaxy Watch) does not write this to Health Connect, so with Samsung alone it stays blank.", "RespiratoryRateRecord (mean of readings)"},
             {"sleep_session_min", "min", "Total length of sleep sessions that ENDED on this date (wake date).", "SleepSessionRecord (session start to end)"},
             {"sleep_asleep_min", "min", "Light + deep + REM + unspecified sleep in those sessions; session length when no stages were recorded.", "SleepSessionRecord (stages LIGHT, DEEP, REM, SLEEPING)"},
             {"sleep_awake_min", "min", "Awake, awake in bed and out of bed time inside those sessions.", "SleepSessionRecord (stages AWAKE, AWAKE_IN_BED, OUT_OF_BED)"},
@@ -69,6 +69,9 @@ final class HealthTables {
             {"basal_body_temp_avg_c", "°C", "Average basal body temperature.", "BasalBodyTemperatureRecord (mean of readings)"},
             {"skin_temp_delta_avg_c", "°C", "Average skin temperature difference from the device baseline.", "SkinTemperatureRecord (mean of deltas; only on phones with the skin temperature feature)"},
             {"vo2max_ml_kg_min", "mL/kg/min", "Last VO2 max reading of the day.", "Vo2MaxRecord (last reading)"},
+            {"sleep_hr_avg_bpm", "bpm", "Average heart rate during sleep sessions that ENDED on this date (wake date).", "HeartRateRecord (samples inside SleepSessionRecord sessions, mean)"},
+            {"sleep_hr_min_bpm", "bpm", "Lowest heart-rate sample during those sleep sessions.", "HeartRateRecord (samples inside SleepSessionRecord sessions, lowest)"},
+            {"resting_hr_est_bpm", "bpm", "Estimated resting heart rate computed by this app: the lowest average over any 30 minutes of those sleep sessions with at least 3 samples. Blank when the watch measured too rarely during sleep. Use this for resting heart rate trends; it is usually close to, not equal to, the resting heart rate Samsung Health shows.", "HeartRateRecord (samples inside SleepSessionRecord sessions, lowest 30-minute mean)"},
     };
 
     /** name, unit, description, source (Health Connect record type and how it is combined) */
@@ -87,10 +90,10 @@ final class HealthTables {
             {"hr_min_bpm", "bpm", "Lowest heart-rate sample in this hour.", "HeartRateRecord (hourly aggregate BPM_MIN)"},
             {"hr_max_bpm", "bpm", "Highest heart-rate sample in this hour.", "HeartRateRecord (hourly aggregate BPM_MAX)"},
             {"hr_samples", "count", "Number of heart-rate samples in this hour. Low counts mean the watch measured rarely.", "HeartRateRecord (hourly aggregate MEASUREMENTS_COUNT)"},
-            {"hrv_rmssd_avg_ms", "ms", "Average heart rate variability (RMSSD) readings in this hour.", "HeartRateVariabilityRmssdRecord (mean of readings)"},
+            {"hrv_rmssd_avg_ms", "ms", "Average heart rate variability (RMSSD) readings in this hour. Samsung Health (Galaxy Watch) does not write this to Health Connect, so with Samsung alone it stays blank.", "HeartRateVariabilityRmssdRecord (mean of readings)"},
             {"spo2_avg_pct", "%", "Average blood oxygen saturation readings in this hour.", "OxygenSaturationRecord (mean of readings)"},
             {"spo2_min_pct", "%", "Lowest blood oxygen saturation reading in this hour.", "OxygenSaturationRecord (lowest reading)"},
-            {"respiratory_rate_avg_brpm", "breaths/min", "Average respiratory rate readings in this hour.", "RespiratoryRateRecord (mean of readings)"},
+            {"respiratory_rate_avg_brpm", "breaths/min", "Average respiratory rate readings in this hour. Samsung Health (Galaxy Watch) does not write this to Health Connect, so with Samsung alone it stays blank.", "RespiratoryRateRecord (mean of readings)"},
             {"skin_temp_delta_avg_c", "°C", "Average skin temperature difference from the device baseline in this hour.", "SkinTemperatureRecord (mean of deltas)"},
             {"sleep_asleep_min", "min", "Minutes of this hour spent asleep (light + deep + REM + unspecified), by clock time, not by wake date.", "SleepSessionRecord (stages LIGHT, DEEP, REM, SLEEPING, by clock time)"},
             {"sleep_awake_min", "min", "Minutes of this hour awake inside a sleep session.", "SleepSessionRecord (stages AWAKE, AWAKE_IN_BED, OUT_OF_BED, by clock time)"},
@@ -186,7 +189,9 @@ final class HealthTables {
             + "never (no value written yet), not_permitted (the record type is not allowed in Health Connect), or always (row keys and app columns); "
             + "first_date and last_date are the first and last Taipei dates with a value. "
             + "Columns marked never or not_permitted stay in the sheet because other readers find columns by name; skip them in analysis. "
-            + "Sleep in Daily counts on the date you woke up; sleep in Hourly is by clock time. Heart-rate samples are summarized, never copied raw.";
+            + "Sleep in Daily counts on the date you woke up; sleep in Hourly is by clock time. Heart-rate samples are summarized, never copied raw. "
+            + "Samsung Health does not write resting heart rate, heart rate variability (HRV) or respiratory rate to Health Connect, so with a Galaxy Watch "
+            + "resting_hr_bpm, hrv_rmssd_avg_ms and respiratory_rate_avg_brpm stay blank; resting_hr_est_bpm is this app's resting heart-rate estimate from heart rate during sleep. HRV is not available.";
 
     static List<List<String>> schemaRows() { return schemaRows(null); }
 
