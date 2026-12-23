@@ -26,8 +26,11 @@ public class SheetBookTest {
 
     private void reply(String json) { server.enqueue(new MockResponse().setBody(json)); }
 
+    /** Last column letter of Daily, so adding a column on the right needs no test edit. */
+    private static final String LAST = SheetBook.column(HealthTables.dailyHeader().size());
+
     private static final String ALL_TABS = "{\"sheets\":["
-            + "{\"properties\":{\"title\":\"Daily\",\"sheetId\":1,\"gridProperties\":{\"rowCount\":1000,\"columnCount\":45}}},"
+            + "{\"properties\":{\"title\":\"Daily\",\"sheetId\":1,\"gridProperties\":{\"rowCount\":1000,\"columnCount\":" + HealthTables.dailyHeader().size() + "}}},"
             + "{\"properties\":{\"title\":\"Hourly\",\"sheetId\":4,\"gridProperties\":{\"rowCount\":1000,\"columnCount\":27}}},"
             + "{\"properties\":{\"title\":\"Events\",\"sheetId\":2,\"gridProperties\":{\"rowCount\":1000,\"columnCount\":26}}},"
             + "{\"properties\":{\"title\":\"Schema\",\"sheetId\":3,\"gridProperties\":{\"rowCount\":1000,\"columnCount\":26}}}]}";
@@ -122,7 +125,7 @@ public class SheetBookTest {
         assertTrue(read.getPath().startsWith("/sheets/real/values:batchGet"));
         var ranges = read.getRequestUrl().queryParameterValues("ranges");
         assertTrue(ranges.contains("'Daily'!A:A"));
-        assertTrue(ranges.contains("'Daily'!A1:AS1"));
+        assertTrue(ranges.contains("'Daily'!A1:" + LAST + "1"));
         assertTrue(ranges.contains("'Hourly'!A1:AA1"));
         JSONArray grow = new JSONObject(server.takeRequest().getBody().readUtf8()).getJSONArray("requests");
         assertEquals(1, grow.length());
@@ -131,7 +134,7 @@ public class SheetBookTest {
         assertEquals(201, growRows.getInt("length"));
         JSONArray data = new JSONObject(server.takeRequest().getBody().readUtf8()).getJSONArray("data");
         JSONObject dailyRange = data.getJSONObject(0);
-        assertEquals("'Daily'!A1:AS1201", dailyRange.getString("range"));
+        assertEquals("'Daily'!A1:" + LAST + "1201", dailyRange.getString("range"));
         assertEquals("'Hourly'!A1:AA1", data.getJSONObject(1).getString("range"));
         JSONArray secondRow = dailyRange.getJSONArray("values").getJSONArray(1);
         assertEquals("2024-01-01", secondRow.get(0));
@@ -139,7 +142,7 @@ public class SheetBookTest {
         assertTrue(secondRow.get(3) instanceof Number);
         server.takeRequest();
         var verify = server.takeRequest().getRequestUrl().queryParameterValues("ranges");
-        assertEquals(List.of("'Daily'!A2:AS1201", "'Schema'!A2:I" + (HealthTables.schemaRows().size() + 1)), verify);
+        assertEquals(List.of("'Daily'!A2:" + LAST + "1201", "'Schema'!A2:I" + (HealthTables.schemaRows().size() + 1)), verify);
         JSONArray sort = new JSONObject(server.takeRequest().getBody().readUtf8()).getJSONArray("requests");
         assertEquals(1, sort.length());
         assertEquals(11, sort.getJSONObject(0).getJSONObject("sortRange").getJSONObject("range").getInt("sheetId"));
@@ -185,10 +188,10 @@ public class SheetBookTest {
         server.takeRequest();
         server.takeRequest();
         var fetched = server.takeRequest().getRequestUrl().queryParameterValues("ranges");
-        assertEquals("'Daily'!A400:AS401", fetched.get(0));
+        assertEquals("'Daily'!A400:" + LAST + "401", fetched.get(0));
         JSONArray data = new JSONObject(server.takeRequest().getBody().readUtf8()).getJSONArray("data");
         assertEquals(1, data.length());
-        assertEquals("'Daily'!A400:AS401", data.getJSONObject(0).getString("range"));
+        assertEquals("'Daily'!A400:" + LAST + "401", data.getJSONObject(0).getString("range"));
     }
 
     @Test public void tabPastItsLimitDeletesOldestRowsAfterSorting() throws Exception {
