@@ -21,6 +21,15 @@ All times are Asia/Taipei (UTC+08:00). Blank means no data, never zero. The firs
 - **Schema**: a README row (`about`) explaining the tabs and time zone, then every column above with `unit`, `description`, `source` (the Health Connect record type and how values are combined), `provided_now` (`yes` = this phone wrote a value in the last 7 days, `stopped` = only older values, `never` = no value yet, `not_permitted` = not allowed in Health Connect, `always` = keys and app columns), and `first_date` / `last_date` (first and last Taipei date with a value). It is refreshed on every sync, so a program or AI can read the sheet without this README and skip columns this phone never fills. Columns are never deleted, because other readers find them by name. The tabs `Watch summaries` (old 3-day prototype) and `Synthetic summaries` (made-up test numbers) are listed as legacy and left in place.
 - **Watch summaries**: the earlier three-day prototype tab. It is no longer updated.
 
+## Sleep and resting heart-rate alerts
+
+The phone notifies you when sleep or resting heart rate stays off your own usual range for 3 days in a row. Turn it on with **開啟提醒通知** on the app screen; **現在檢查一次** runs the check at once. It reads Health Connect on the phone only and never reads or changes the sheet.
+
+- Usual range: the median of the 28 days before the run; a day is off when it is further than 2 x the robust spread (1.4826 x median absolute deviation) or at least 60 minutes of sleep / 4 bpm from that median. At least 14 of the 28 days need a value.
+- Sleep (`sleep_asleep_min`) alerts when much shorter or much longer; resting heart rate (`resting_hr_est_bpm`, or `resting_hr_bpm` from another app) only when higher.
+- Both values count on the wake date, so last night counts as soon as the watch syncs. A day with no value breaks the run. One notification per run.
+- Checked after a real sync at most every 6 hours (and after **Sync real data now**), once the history backfill has finished.
+
 ## Try the debug APK
 
 1. Download the APK artifact from a successful **Android debug APK** GitHub Actions run, extract the ZIP, and install `app-debug.apk` on Android 12 or later. GitHub requires sign-in for artifact downloads. Each CI run uses a new debug signing certificate. For repeated OAuth tests, use local builds signed with the same local debug keystore.

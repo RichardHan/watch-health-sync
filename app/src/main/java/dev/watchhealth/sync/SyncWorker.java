@@ -96,7 +96,13 @@ public final class SyncWorker extends Worker {
     public SyncWorker(@NonNull Context context, @NonNull WorkerParameters params) { super(context, params); }
 
     @NonNull @Override public Result doWork() {
-        synchronized (LOCK) { return getInputData().getBoolean("real", false) ? syncReal() : sync(); }
+        synchronized (LOCK) {
+            if (!getInputData().getBoolean("real", false)) return sync();
+            Result result = syncReal();
+            // Sleep and resting heart-rate alerts read Health Connect on the phone; they never change the sheet.
+            if (!isStopped()) BodyAlerts.afterSync(getApplicationContext(), "manual".equals(getInputData().getString("source")));
+            return result;
+        }
     }
     private Result sync() {
         Context context = getApplicationContext();

@@ -2,6 +2,8 @@ package dev.watchhealth.sync;
 
 import android.app.AlertDialog;
 import androidx.activity.ComponentActivity;
+import androidx.activity.result.ActivityResultLauncher;
+import androidx.activity.result.contract.ActivityResultContracts;
 import android.app.usage.UsageStatsManager;
 import android.content.ActivityNotFoundException;
 import android.content.Intent;
@@ -39,6 +41,14 @@ public final class MainActivity extends ComponentActivity {
     private Button select, run, delayed;
     private SharedPreferences state;
     private final SharedPreferences.OnSharedPreferenceChangeListener listener = (prefs, key) -> render();
+    private TextView bodyStatus;
+    private Button bodyAllow, bodyCheck;
+    private final ActivityResultLauncher<String> notifyPermission = registerForActivityResult(
+            new ActivityResultContracts.RequestPermission(), granted -> {
+                // Once Android stops showing the dialog, the only way left is the app's notification settings.
+                if (!granted) openNotificationSettings();
+                render();
+            });
 
     @Override public void onCreate(Bundle saved) {
         super.onCreate(saved);
@@ -85,6 +95,13 @@ public final class MainActivity extends ComponentActivity {
         backgroundStatus = label("", 15);
         button("允許背景執行（不受電池最佳化限制）", v -> allowBackground());
         label("三星手機另外要到「設定 › 電池 › 背景使用限制」，確認本 App 不在「睡眠中的應用程式」或「深度睡眠中的應用程式」，並可加入「永不睡眠的應用程式」。", 14);
+        label("睡眠和靜止心率提醒", 21);
+        label("睡眠或靜止心率連續 3 天偏離你自己前 28 天的平常範圍時，手機會跳通知：睡太少或睡太多、靜止心率偏高。"
+                + "只在手機上讀 Health Connect，不讀也不改試算表。靜止心率用睡眠中的心率估計，因為三星沒有把靜止心率寫進 Health Connect。"
+                + "前 28 天要有 14 天以上的資料才會開始判斷。這是提醒你留意，不是醫療判斷。", 15);
+        bodyAllow = button("開啟提醒通知", v -> allowAlerts());
+        bodyCheck = button("現在檢查一次", v -> checkBody());
+        bodyStatus = label("", 15);
         inventoryButton = button("盤點手機上的健康資料（只讀，不上傳）", v -> inventory());
         inventoryStatus = label("列出每種資料近 30 天有幾筆、最早一筆是哪天。只顯示在手機上。", 15);
         TextView oauth = label(OAuthClientInfo.setupText(this), 14);
@@ -145,6 +162,10 @@ public final class MainActivity extends ComponentActivity {
         realStatus.setText(state.getString("realStatus", "Real sync is off") + "\nLast verified real sync: "
                 + (lastReal == 0 ? "Never" : DateFormat.getDateTimeInstance().format(new Date(lastReal))));
         backgroundStatus.setText(backgroundText());
+        long bodyChecked = state.getLong("bodyChecked", 0);
+        bodyStatus.setText(state.getString("bodyStatus", "還沒檢查過。真實同步補完歷史資料後，每 6 小時自動檢查一次。")
+                + "\n上次檢查：" + (bodyChecked == 0 ? "還沒有" : DateFormat.getDateTimeInstance().format(new Date(bodyChecked))));
+        bodyAllow.setText(BodyAlerts.allowed(this) ? "提醒通知已開啟" : "開啟提醒通知");
         boolean connected = state.contains("file");
         boolean active = connected && !state.getBoolean("paused", false);
         run.setEnabled(active);
@@ -205,6 +226,48 @@ public final class MainActivity extends ComponentActivity {
                 inventoryButton.setEnabled(true);
             });
         }, "health-inventory").start();
+    }
+
+    private void allowAlerts() {
+        if (BodyAlerts.allowed(this)) {
+            android.widget.Toast.makeText(this, "提醒通知已經開啟。", android.widget.Toast.LENGTH_SHORT).show();
+        } else if (android.os.Build.VERSION.SDK_INT >= 33
+                && checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) != android.content.pm.PackageManager.PERMISSION_GRANTED) {
+            notifyPermission.launch(android.Manifest.permission.POST_NOTIFICATIONS);
+        } else {
+            openNotificationSettings();
+        }
+    }
+
+    private void openNotificationSettings() {
+        try {
+            startActivity(new Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS)
+                    .putExtra(Settings.EXTRA_APP_PACKAGE, getPackageName()));
+        } catch (ActivityNotFoundException e) {
+            android.widget.Toast.makeText(this, "請到系統設定開啟本 App 的通知。", android.widget.Toast.LENGTH_LONG).show();
+        }
+    }
+
+    /** Runs the sleep and resting heart-rate check now; a new run of off days also notifies. */
+    private void checkBody() {
+        if (!WatchHealth.available(this)) {
+            bodyStatus.setText("Health Connect is not available.");
+            return;
+        }
+        bodyCheck.setEnabled(false);
+        bodyStatus.setText("檢查中…");
+        new Thread(() -> {
+            try {
+                BodyAlerts.run(getApplicationContext());
+            } catch (RuntimeException e) {
+                state.edit().putString("bodyStatus", "讀不到 Health Connect。請先按「1. 允許 Health Connect 全部項目」。").apply();
+            }
+            runOnUiThread(() -> {
+                if (isDestroyed() || isFinishing()) return;
+                bodyCheck.setEnabled(true);
+                render();
+            });
+        }, "body-alert-check").start();
     }
 
     private String backgroundText() {
