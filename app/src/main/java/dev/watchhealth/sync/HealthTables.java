@@ -16,6 +16,8 @@ final class HealthTables {
     static final String HOURLY = "Hourly";
     static final String EVENTS = "Events";
     static final String SCHEMA = "Schema";
+    /** Daily column naming the kinds of watch data missing that day. */
+    static final String MISSING = "missing_data";
     /**
      * Hourly rows kept before the oldest are deleted: 200,000 rows x 27 columns is about 5.4
      * million of a spreadsheet's 10 million cells, roughly 22 years of hours that have data.
@@ -69,6 +71,13 @@ final class HealthTables {
             {"basal_body_temp_avg_c", "°C", "Average basal body temperature.", "BasalBodyTemperatureRecord (mean of readings)"},
             {"skin_temp_delta_avg_c", "°C", "Average skin temperature difference from the device baseline.", "SkinTemperatureRecord (mean of deltas; only on phones with the skin temperature feature)"},
             {"vo2max_ml_kg_min", "mL/kg/min", "Last VO2 max reading of the day.", "Vo2MaxRecord (last reading)"},
+            {MISSING, "text", "Kinds of daily watch data with NO record in Health Connect on this day, separated by ';' "
+                    + "(for example sleep;spo2), or none when nothing is missing. A blank value in another column of a day listed here means "
+                    + "the watch recorded nothing (not worn, charging, or not synced), never zero. Kinds checked: " + Gaps.kindNames()
+                    + "; a kind is only checked from the first day this phone ever provided it. The app reads a day listed here from "
+                    + "Health Connect again every 6 hours for " + Gaps.RETRY_DAYS + " days, so a late watch sync fills it in and the value changes. "
+                    + "Provisional while day_complete is FALSE.",
+                    "app (computed by Watch Health Sync)"},
             {"sleep_hr_avg_bpm", "bpm", "Average heart rate during sleep sessions that ENDED on this date (wake date).", "HeartRateRecord (samples inside SleepSessionRecord sessions, mean)"},
             {"sleep_hr_min_bpm", "bpm", "Lowest heart-rate sample during those sleep sessions.", "HeartRateRecord (samples inside SleepSessionRecord sessions, lowest)"},
             {"resting_hr_est_bpm", "bpm", "Estimated resting heart rate computed by this app: the lowest average over any 30 minutes of those sleep sessions with at least 3 samples. Blank when the watch measured too rarely during sleep. Use this for resting heart rate trends; it is usually close to, not equal to, the resting heart rate Samsung Health shows.", "HeartRateRecord (samples inside SleepSessionRecord sessions, lowest 30-minute mean)"},
@@ -189,6 +198,8 @@ final class HealthTables {
             + "never (no value written yet), not_permitted (the record type is not allowed in Health Connect), or always (row keys and app columns); "
             + "first_date and last_date are the first and last Taipei dates with a value. "
             + "Columns marked never or not_permitted stay in the sheet because other readers find columns by name; skip them in analysis. "
+            + "Daily.missing_data lists the kinds of daily watch data (steps, heart rate, sleep, SpO2 and so on) with no record that day, or none; "
+            + "a day the watch recorded nothing still has a row, with missing_data listing every kind. "
             + "Sleep in Daily counts on the date you woke up; sleep in Hourly is by clock time. Heart-rate samples are summarized, never copied raw. "
             + "Samsung Health does not write resting heart rate, heart rate variability (HRV) or respiratory rate to Health Connect, so with a Galaxy Watch "
             + "resting_hr_bpm, hrv_rmssd_avg_ms and respiratory_rate_avg_brpm stay blank; resting_hr_est_bpm is this app's resting heart-rate estimate from heart rate during sleep. HRV is not available.";

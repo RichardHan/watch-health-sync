@@ -70,7 +70,7 @@ public class HealthTablesTest {
         var header = HealthTables.dailyHeader();
         int n = header.size();
         assertEquals(List.of("sleep_hr_avg_bpm", "sleep_hr_min_bpm", "resting_hr_est_bpm"), header.subList(n - 3, n));
-        assertEquals("vo2max_ml_kg_min", header.get(n - 4));
+        assertEquals("missing_data", header.get(n - 4));
         assertEquals("HeartRateRecord", HealthTables.recordType(HealthTables.DAILY_COLUMNS[n - 1][3]));
     }
 
