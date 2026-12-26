@@ -57,6 +57,7 @@ public final class MainActivity extends ComponentActivity {
         setContentView(scroll);
         state = SyncWorker.prefs(this);
         label(getApplicationInfo().loadLabel(getPackageManager()).toString(), 30);
+        button("AI 身體分析（每日／每週摘要）", v -> startActivity(new Intent(this, AnalysisActivity.class)));
         Runnable foreground = WatchHealth.register(this, false, this::previewHealth);
         requestHealth = WatchHealth.register(this, true, () -> {
             SharedPreferences.Editor edit = state.edit()

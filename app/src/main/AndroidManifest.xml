@@ -53,6 +53,8 @@
                 <category android:name="android.intent.category.HEALTH_PERMISSIONS"/>
             </intent-filter>
         </activity-alias>
+        <activity android:name=".AnalysisActivity" android:exported="false"
+            android:label="AI 身體分析" android:windowSoftInputMode="adjustResize"/>
         <activity android:name=".MainActivity" android:exported="true">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN"/>

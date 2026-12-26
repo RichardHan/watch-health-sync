@@ -11,6 +11,12 @@ An Android app for syncing Galaxy Watch summaries from Samsung Health via Health
 5. Real sync reads every data type the app lists from every app that writes to Health Connect; totals rely on Health Connect's app priority to avoid double counting. Raw heart-rate samples, exercise routes (GPS), and reproductive or sexual health data are not read or uploaded. **盤點手機上的健康資料** shows, on the phone only, how many records each type has in the last 30 days and the date of the oldest one. The local three-day preview still shows Samsung Health only.
 6. Changing the private sheet or granting permissions again restarts the history pass; rows are keyed, so nothing is duplicated.
 
+## AI summary by day and by week
+
+Tap **AI 身體分析（每日／每週摘要）** at the top of the app. Enter an OpenAI-compatible endpoint (a base URL such as `https://api.openai.com/v1`, `https://generativelanguage.googleapis.com/v1beta/openai` or `https://openrouter.ai/api/v1`, or the full `.../chat/completions` URL), a model name and an API key, then **儲存設定** and optionally **測試連線**. Only `https://` endpoints are accepted because the key travels in the request. The key is encrypted with an Android Keystore key and stays on the phone; it is never written to the sheet or shown again (leave the field blank to keep it, or tap **清除已存的 API key**).
+
+Pick a day with ◀ ▶ (yesterday by default) and tap **每日摘要** or **每週摘要**. The app reads the Daily tab of the private health sheet you chose under **Real watch data** (only the key column and the rows it needs), and sends the model that day's non-blank values with the 7 days before as the usual range, or the 7 days ending on that day as CSV with the 4 weeks before as the usual range. Blank values are sent as "no record", never as zero, together with `missing_data`. The answer is in Traditional Chinese and is kept on screen until the next summary; **複製摘要** copies it. It is not medical advice.
+
 ## Sheet format (for other apps)
 
 All times are Asia/Taipei (UTC+08:00). Blank means no data, never zero. The first column of every tab is a unique key; rows are updated in place. Columns are only ever added on the right, never renamed. Daily is sorted by date, Hourly by hour and Events by start. The sync refuses to write when the spreadsheet is shared with other accounts; another app that reads the sheet with your own Google account works.

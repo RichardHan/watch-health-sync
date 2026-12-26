@@ -1,0 +1,136 @@
+package dev.watchhealth.sync;
+
+import okhttp3.mockwebserver.MockResponse;
+import okhttp3.mockwebserver.MockWebServer;
+import okhttp3.mockwebserver.RecordedRequest;
+import org.json.JSONArray;
+import org.json.JSONObject;
+import org.junit.Test;
+
+import java.time.LocalDate;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
+import java.util.TreeMap;
+
+import static org.junit.Assert.*;
+
+public class AiAnalysisTest {
+    private static List<List<String>> sheet(LocalDate first, int count) {
+        List<List<String>> table = new ArrayList<>();
+        table.add(HealthTables.dailyHeader());
+        for (int i = 0; i < count; i++) {
+            LocalDate d = first.plusDays(i);
+            table.add(HealthTables.dailyRow(d.toString(), true, "2026-12-26T10:00:00+08:00", Map.of(
+                    "steps", Integer.toString(5000 + 100 * i),
+                    "sleep_asleep_min", i == count - 1 ? "" : "420",
+                    "resting_hr_est_bpm", "58.5",
+                    HealthTables.MISSING, i == count - 1 ? "sleep" : "none")));
+        }
+        return table;
+    }
+
+    @Test public void endpointAcceptsBaseOrFullUrlAndOnlyHttps() {
+        assertEquals("https://api.openai.com/v1/chat/completions", AiAnalysis.endpoint(" https://api.openai.com/v1/ "));
+        assertEquals("https://x.example/v1/chat/completions", AiAnalysis.endpoint("https://x.example/v1/chat/completions"));
+        assertEquals("https://generativelanguage.googleapis.com/v1beta/openai/chat/completions",
+                AiAnalysis.endpoint("https://generativelanguage.googleapis.com/v1beta/openai"));
+        assertThrows(IllegalArgumentException.class, () -> AiAnalysis.endpoint("http://192.168.1.5:4000"));
+        assertThrows(IllegalArgumentException.class, () -> AiAnalysis.endpoint(""));
+        assertThrows(IllegalArgumentException.class, () -> AiAnalysis.endpoint("https://x.example/v1?key=abc"));
+        assertThrows(IllegalArgumentException.class, () -> AiAnalysis.endpoint("api.openai.com/v1"));
+    }
+
+    @Test public void dailyPromptComparesWithTheSevenDaysBeforeAndKeepsBlanksAsNoRecord() {
+        TreeMap<LocalDate, Map<String, String>> days = AiAnalysis.days(sheet(LocalDate.of(2026, 12, 10), 16));
+        String prompt = AiAnalysis.dailyPrompt(days, LocalDate.of(2026, 12, 25));
+        assertTrue(prompt, prompt.contains("2026-12-25（週五）"));
+        // Steps that day 6500; the 7 days before were 5800..6400, mean 6100.
+        assertTrue(prompt, prompt.contains("steps（count）：6500｜6100（7 天）"));
+        assertTrue(prompt, prompt.contains("sleep_asleep_min（min）：無紀錄｜420（7 天）"));
+        assertTrue(prompt, prompt.contains("resting_hr_est_bpm（bpm）：58.5｜58.5（7 天）"));
+        assertTrue(prompt, prompt.contains("missing_data：sleep"));
+        assertFalse("columns with no data anywhere are left out", prompt.contains("weight_kg"));
+        assertFalse(prompt.contains("還沒結束"));
+    }
+
+    @Test public void dailyPromptSaysWhenTheDayIsStillRunning() {
+        List<List<String>> table = sheet(LocalDate.of(2026, 12, 20), 7);
+        table.set(7, HealthTables.dailyRow("2026-12-26", false, "x", Map.of("steps", "1200")));
+        String prompt = AiAnalysis.dailyPrompt(AiAnalysis.days(table), LocalDate.of(2026, 12, 26));
+        assertTrue(prompt, prompt.contains("還沒結束"));
+    }
+
+    @Test public void dayWithoutDataIsRefused() {
+        TreeMap<LocalDate, Map<String, String>> days = AiAnalysis.days(sheet(LocalDate.of(2026, 12, 10), 3));
+        assertThrows(IllegalStateException.class, () -> AiAnalysis.dailyPrompt(days, LocalDate.of(2026, 12, 20)));
+        assertThrows(IllegalStateException.class, () -> AiAnalysis.weeklyPrompt(days, LocalDate.of(2026, 12, 25)));
+    }
+
+    @Test public void weeklyPromptListsSevenDaysAndTheFourWeekBaseline() {
+        TreeMap<LocalDate, Map<String, String>> days = AiAnalysis.days(sheet(LocalDate.of(2026, 11, 21), 35));
+        days.remove(LocalDate.of(2026, 12, 22));
+        String prompt = AiAnalysis.weeklyPrompt(days, LocalDate.of(2026, 12, 25));
+        assertTrue(prompt, prompt.contains("2026-12-19（週六）到 2026-12-25（週五）"));
+        assertTrue(prompt, prompt.contains("這 7 天有 6 天有數據"));
+        assertTrue(prompt, prompt.contains("date,steps,sleep_asleep_min,resting_hr_est_bpm,missing_data\n"));
+        assertTrue(prompt, prompt.contains("2026-12-22,,,,（試算表沒有這天）"));
+        assertTrue(prompt, prompt.contains("2026-12-25,8400,,58.5,sleep"));
+        // Week: 7800,7900,8000,(gap),8200,8300,8400 -> mean 8100; 28 days before: 5000..7700 -> 6350.
+        assertTrue(prompt, prompt.contains("steps（count）：8100｜6350（28 天）"));
+    }
+
+    @Test public void formatKeepsSmallValuesPrecise() {
+        assertEquals("1.72", AiAnalysis.format(1.7234));
+        assertEquals("96.4", AiAnalysis.format(96.43));
+        assertEquals("8123", AiAnalysis.format(8123.0));
+        assertEquals("0.5", AiAnalysis.format(0.5));
+    }
+
+    @Test public void contentReadsStringOrParts() throws Exception {
+        assertEquals("ok", AiAnalysis.content(new JSONObject(
+                "{\"choices\":[{\"message\":{\"role\":\"assistant\",\"content\":\" ok \"}}]}")));
+        assertEquals("ab", AiAnalysis.content(new JSONObject(
+                "{\"choices\":[{\"message\":{\"content\":[{\"type\":\"text\",\"text\":\"a\"},{\"type\":\"text\",\"text\":\"b\"}]}}]}")));
+        assertThrows(org.json.JSONException.class, () -> AiAnalysis.content(new JSONObject("{\"choices\":[]}")));
+    }
+
+    @Test public void clientSendsModelAndPromptWithBearerKey() throws Exception {
+        MockWebServer server = new MockWebServer();
+        server.start();
+        try {
+            server.enqueue(new MockResponse().setBody("{\"choices\":[{\"message\":{\"content\":\"睡得不錯\"}}]}"));
+            String answer = AiClient.chat(server.url("/v1/chat/completions").toString(), " sk-test-1234 ", "my-model", "hello");
+            assertEquals("睡得不錯", answer);
+            RecordedRequest request = server.takeRequest();
+            assertEquals("POST", request.getMethod());
+            assertEquals("/v1/chat/completions", request.getPath());
+            assertEquals("Bearer sk-test-1234", request.getHeader("Authorization"));
+            JSONObject body = new JSONObject(request.getBody().readUtf8());
+            assertEquals("my-model", body.getString("model"));
+            JSONArray messages = body.getJSONArray("messages");
+            assertEquals("system", messages.getJSONObject(0).getString("role"));
+            assertEquals("hello", messages.getJSONObject(1).getString("content"));
+            assertFalse(body.has("temperature"));
+        } finally {
+            server.shutdown();
+        }
+    }
+
+    @Test public void clientErrorShowsServerMessageWithoutTheKey() throws Exception {
+        MockWebServer server = new MockWebServer();
+        server.start();
+        try {
+            server.enqueue(new MockResponse().setResponseCode(401)
+                    .setBody("{\"error\":{\"message\":\"Incorrect API key provided: sk-secret-9999\"}}"));
+            AiClient.AiError error = assertThrows(AiClient.AiError.class, () ->
+                    AiClient.chat(server.url("/chat/completions").toString(), "sk-secret-9999", "m", "hi"));
+            assertEquals(401, error.status);
+            assertTrue(error.getMessage(), error.getMessage().contains("HTTP 401"));
+            assertTrue(error.getMessage(), error.getMessage().contains("請檢查 API key"));
+            assertFalse(error.getMessage(), error.getMessage().contains("sk-secret-9999"));
+        } finally {
+            server.shutdown();
+        }
+    }
+}
