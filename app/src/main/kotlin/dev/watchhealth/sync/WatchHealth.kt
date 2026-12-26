@@ -557,7 +557,14 @@ object WatchHealth {
 
         val now = Instant.now()
         val updatedAt = time(now)
-        val daily = values.map { (d, v) -> HealthTables.dailyRow(d.toString(), d.isBefore(today), updatedAt, v) }
+        // Every day in the range gets a row, even one with no data at all, so a day the watch recorded
+        // nothing is listed (missing_data, filled in by the sync) instead of silently absent.
+        val daily = ArrayList<List<String>>()
+        var date = from
+        while (!date.isAfter(to)) {
+            daily += HealthTables.dailyRow(date.toString(), date.isBefore(today), updatedAt, values[date] ?: emptyMap())
+            date = date.plusDays(1)
+        }
         val hourly = hours.filterValues { v -> v.keys.any { it !in FILLER } }
             .map { (h, v) -> HealthTables.hourlyRow(time(h), !h.plus(Duration.ofHours(1)).isAfter(now), updatedAt, v) }
         HealthBatch(daily, hourly, events)
