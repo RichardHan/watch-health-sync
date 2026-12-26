@@ -190,6 +190,40 @@ final class SheetBook {
         if (sort.length() > 0) request(book + ":batchUpdate", new JSONObject().put("requests", sort));
     }
 
+    /**
+     * Reads the Daily tab's header and the rows dated from {@code from} to {@code to}, header first.
+     * Only the key column and the matching rows are fetched, so a long history stays cheap.
+     */
+    List<List<String>> readDaily(String file, java.time.LocalDate from, java.time.LocalDate to)
+            throws IOException, JSONException {
+        String book = spreadsheets + "/" + URLEncoder.encode(file, "UTF-8");
+        String name = HealthTables.DAILY;
+        // Wide enough for columns a newer app version may have added on the right.
+        String last = column(Math.max(HealthTables.dailyHeader().size() + 20, 70));
+        List<List<List<String>>> parts = batchGet(book, List.of("'" + name + "'!A1:" + last + "1", "'" + name + "'!A:A"));
+        List<List<String>> result = new ArrayList<>();
+        if (parts.get(0).isEmpty()) throw new IllegalStateException("試算表裡沒有 Daily 分頁，請先同步一次");
+        result.add(parts.get(0).get(0));
+        List<List<String>> keys = parts.get(1);
+        String start = from.toString(), end = to.toString();
+        int first = -1, lastRow = -1;
+        for (int i = 1; i < keys.size(); i++) {
+            if (keys.get(i).isEmpty()) continue;
+            String key = keys.get(i).get(0);
+            if (key.compareTo(start) < 0 || key.compareTo(end) > 0) continue;
+            if (first < 0) first = i;
+            lastRow = i;
+        }
+        if (first < 0) return result;
+        List<List<String>> rows = batchGet(book, List.of("'" + name + "'!A" + (first + 1) + ":" + last + (lastRow + 1))).get(0);
+        for (List<String> row : rows) {
+            if (row.isEmpty()) continue;
+            String key = row.get(0);
+            if (key.compareTo(start) >= 0 && key.compareTo(end) <= 0) result.add(row);
+        }
+        return result;
+    }
+
     /** Rows under the header that hold a key. */
     static int dataRows(List<List<String>> table) {
         int count = 0;

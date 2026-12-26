@@ -232,4 +232,36 @@ public class SheetBookTest {
         reply("{\"valueRanges\":[]}");
         assertThrows(IOException.class, () -> book.sync("real", HealthTables.tabs(days(1), List.of())));
     }
+
+    @Test public void readDailyFetchesOnlyTheRowsInTheRange() throws Exception {
+        List<List<String>> rows = days(40); // 2024-01-01 .. 2024-02-09
+        JSONArray keys = new JSONArray().put(new JSONArray().put("date"));
+        for (List<String> row : rows) keys.put(new JSONArray().put(row.get(0)));
+        reply(new JSONObject().put("valueRanges", new JSONArray()
+                .put(new JSONObject().put("values", new JSONArray().put(new JSONArray(HealthTables.dailyHeader()))))
+                .put(new JSONObject().put("values", keys))).toString());
+        JSONArray wanted = new JSONArray();
+        for (List<String> row : rows.subList(9, 12)) wanted.put(SheetBook.cells(row, false));
+        reply(new JSONObject().put("valueRanges", new JSONArray().put(new JSONObject().put("values", wanted))).toString());
+
+        List<List<String>> table = book.readDaily("demo", java.time.LocalDate.of(2024, 1, 10), java.time.LocalDate.of(2024, 1, 12));
+        assertEquals(HealthTables.dailyHeader(), table.get(0));
+        assertEquals(4, table.size());
+        assertEquals("2024-01-10", table.get(1).get(0));
+        assertEquals("1011", table.get(3).get(3));
+        server.takeRequest();
+        RecordedRequest second = server.takeRequest();
+        // Header row is 1, so 2024-01-10 (index 9 in the data) is sheet row 11.
+        assertTrue(second.getRequestUrl().queryParameter("ranges"),
+                second.getRequestUrl().queryParameter("ranges").startsWith("'Daily'!A11:"));
+        assertTrue(second.getRequestUrl().queryParameter("ranges").endsWith("13"));
+        assertEquals("Bearer fixture-token", second.getHeader("Authorization"));
+    }
+
+    @Test public void readDailyWithNoRowsInRangeReturnsHeaderOnly() throws Exception {
+        reply("{\"valueRanges\":[{\"values\":[[\"date\",\"day_complete\"]]},{\"values\":[[\"date\"],[\"2024-01-01\"]]}]}");
+        List<List<String>> table = book.readDaily("demo", java.time.LocalDate.of(2025, 1, 1), java.time.LocalDate.of(2025, 1, 7));
+        assertEquals(1, table.size());
+        assertEquals(1, server.getRequestCount());
+    }
 }
