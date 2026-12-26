@@ -66,6 +66,14 @@ public class HealthTablesTest {
         for (String name : HealthTables.hourlyHeader()) assertTrue(keys.contains("Hourly." + name));
     }
 
+    @Test public void sleepHeartColumnsAreAppendedOnTheRight() {
+        var header = HealthTables.dailyHeader();
+        int n = header.size();
+        assertEquals(List.of("sleep_hr_avg_bpm", "sleep_hr_min_bpm", "resting_hr_est_bpm"), header.subList(n - 3, n));
+        assertEquals("missing_data", header.get(n - 4));
+        assertEquals("HeartRateRecord", HealthTables.recordType(HealthTables.DAILY_COLUMNS[n - 1][3]));
+    }
+
     @Test public void columnLetters() {
         assertEquals("A", SheetBook.column(1));
         assertEquals("Z", SheetBook.column(26));

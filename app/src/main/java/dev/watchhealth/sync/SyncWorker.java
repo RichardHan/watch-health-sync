@@ -137,9 +137,10 @@ public final class SyncWorker extends Worker {
     /**
      * Sheet layout version; raising it rewrites history once so new tabs fill in. 2 added Hourly,
      * 3 added the Schema columns that say which columns this phone fills (built from every row written),
-     * 4 added Daily.missing_data and a row for every day, including days with no data at all.
+     * 4 added Daily.missing_data and a row for every day, including days with no data at all,
+     * 5 added the sleep heart-rate columns and the resting heart-rate estimate to Daily.
      */
-    private static final int LAYOUT = 4;
+    private static final int LAYOUT = 5;
 
     private boolean stillSelected(SharedPreferences state, String file) {
         return !isStopped() && state.getBoolean("realEnabled", false) && file.equals(state.getString("realFile", ""));

@@ -19,9 +19,10 @@ public class GapsTest {
         return row.get(HealthTables.dailyHeader().indexOf(HealthTables.MISSING));
     }
 
-    @Test public void missingDataIsTheLastDailyColumn() {
+    @Test public void missingDataComesRightAfterVo2Max() {
+        // Appended after vo2max_ml_kg_min; later columns may follow it on the right.
         List<String> header = HealthTables.dailyHeader();
-        assertEquals(HealthTables.MISSING, header.get(header.size() - 1));
+        assertEquals(HealthTables.MISSING, header.get(header.indexOf("vo2max_ml_kg_min") + 1));
         assertEquals("always", HealthTables.schemaRows(new HealthTables.PhoneInfo(new Coverage(), java.util.Set.of(), TODAY)).stream()
                 .filter(r -> r.get(0).equals("Daily." + HealthTables.MISSING)).findFirst().orElseThrow()
                 .get(HealthTables.SCHEMA_HEADER.indexOf("provided_now")));
