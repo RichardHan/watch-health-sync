@@ -63,7 +63,7 @@ public final class SyncWorker extends Worker {
 
     /** Forget backfill progress so the next real sync starts again from the oldest readable day. */
     static void resetBackfill(SharedPreferences.Editor edit) {
-        edit.remove("bfStart").remove("bfNext").remove("bfHistory").remove("bfWeekly").remove("bfLayout").remove("coverage");
+        edit.remove("bfStart").remove("bfNext").remove("bfHistory").remove("bfWeekly").remove("bfLayout").remove("coverage").remove("gaps");
     }
 
     static void queueReal(Context context) {
@@ -136,9 +136,10 @@ public final class SyncWorker extends Worker {
     private static final long WEEKLY_REFRESH_MS = 6 * 60 * 60_000L;
     /**
      * Sheet layout version; raising it rewrites history once so new tabs fill in. 2 added Hourly,
-     * 3 added the Schema columns that say which columns this phone fills (built from every row written).
+     * 3 added the Schema columns that say which columns this phone fills (built from every row written),
+     * 4 added Daily.missing_data and a row for every day, including days with no data at all.
      */
-    private static final int LAYOUT = 3;
+    private static final int LAYOUT = 4;
 
     private boolean stillSelected(SharedPreferences state, String file) {
         return !isStopped() && state.getBoolean("realEnabled", false) && file.equals(state.getString("realFile", ""));
@@ -194,6 +195,7 @@ public final class SyncWorker extends Worker {
             boolean backfilling = next.isBefore(refresh);
 
             Coverage coverage = Coverage.parse(state.getString("coverage", ""));
+            java.util.TreeMap<LocalDate, String> gaps = Gaps.parse(state.getString("gaps", ""));
             java.util.Set<String> granted = WatchHealth.grantedTypes(context);
             List<List<String>> daily = new ArrayList<>();
             List<List<String>> hourly = new ArrayList<>();
@@ -212,14 +214,9 @@ public final class SyncWorker extends Worker {
                 boolean timeUp = android.os.SystemClock.elapsedRealtime() - started > BUDGET_MS;
                 if (pending >= 366 || cursor.isAfter(today) || timeUp) {
                     if (!stillSelected(state, file)) return Result.success();
-                    Coverage seen = coverage.copy();
-                    seen.addRows(HealthTables.DAILY, HealthTables.dailyHeader(), daily);
-                    seen.addRows(HealthTables.HOURLY, HealthTables.hourlyHeader(), hourly);
-                    seen.addEvents(events);
-                    book.sync(file, HealthTables.tabs(daily, hourly, events, new HealthTables.PhoneInfo(seen, granted, today)));
-                    coverage = seen;
+                    coverage = write(book, file, coverage, gaps, granted, today, daily, hourly, events);
                     SharedPreferences.Editor edit = state.edit().putString("bfNext", cursor.toString())
-                            .putString("coverage", coverage.serialize());
+                            .putString("coverage", coverage.serialize()).putString("gaps", Gaps.serialize(gaps));
                     if (cursor.isAfter(today)) {
                         edit.putLong("realVerified", System.currentTimeMillis());
                         if (weekly) edit.putLong("bfWeekly", System.currentTimeMillis());
@@ -238,8 +235,29 @@ public final class SyncWorker extends Worker {
                 continueReal(context);
                 return Result.success();
             }
+
+            // Days within the last month that miss data are read again every six hours (and on a
+            // manual sync), so a night Samsung Health writes to Health Connect late still reaches the sheet.
+            boolean manual = "manual".equals(getInputData().getString("source"));
+            List<LocalDate> due = weekly || manual ? Gaps.due(gaps, refresh, today) : List.of();
+            for (LocalDate[] run : Gaps.runs(due)) {
+                if (!stillSelected(state, file)) return Result.success();
+                if (android.os.SystemClock.elapsedRealtime() - started > BUDGET_MS) break;
+                HealthBatch batch = WatchHealth.collect(context, run[0], run[1], today);
+                daily.addAll(batch.daily);
+                hourly.addAll(batch.hourly);
+                events.addAll(batch.events);
+            }
+            if (!daily.isEmpty()) {
+                if (!stillSelected(state, file)) return Result.success();
+                coverage = write(book, file, coverage, gaps, granted, today, daily, hourly, events);
+                state.edit().putString("coverage", coverage.serialize()).putString("gaps", Gaps.serialize(gaps)).apply();
+            }
+            Gaps.prune(gaps, today);
+            String missing = Gaps.summary(gaps);
             return realMessage(state, (backfilling ? "歷史資料補完。" : "") + "Daily 和 Hourly 分頁從 " + first + " 寫到 " + today
-                    + (history ? "" : "（沒有允許讀取過去資料，只到 Health Connect 允許的 30 天）"), Result.success());
+                    + (history ? "" : "（沒有允許讀取過去資料，只到 Health Connect 允許的 30 天）")
+                    + (missing.isEmpty() ? "" : "\n" + missing), Result.success());
         } catch (Sheets.HttpError error) {
             if (error.status != 408 && error.status != 429 && error.status < 500)
                 return realMessage(state, "Google rejected the request (HTTP " + error.status + "). Check the private sheet and authorization.", Result.failure());
@@ -261,6 +279,23 @@ public final class SyncWorker extends Worker {
             return realMessage(state, "Health Connect 暫時無法讀取，稍後自動重試。已寫入的進度會保留。", Result.retry());
         }
         return realMessage(state, "Real sync waiting for a retry", Result.retry());
+    }
+
+    /**
+     * Marks Daily.missing_data, writes one batch of rows and returns the coverage including them.
+     * Remembered gaps are updated only after the write is verified.
+     */
+    private static Coverage write(SheetBook book, String file, Coverage coverage, java.util.TreeMap<LocalDate, String> gaps,
+                                  java.util.Set<String> granted, LocalDate today, List<List<String>> daily,
+                                  List<List<String>> hourly, List<List<String>> events) throws IOException, org.json.JSONException {
+        Coverage seen = coverage.copy();
+        seen.addRows(HealthTables.DAILY, HealthTables.dailyHeader(), daily);
+        seen.addRows(HealthTables.HOURLY, HealthTables.hourlyHeader(), hourly);
+        seen.addEvents(events);
+        List<List<String>> marked = Gaps.mark(daily, seen);
+        book.sync(file, HealthTables.tabs(marked, hourly, events, new HealthTables.PhoneInfo(seen, granted, today)));
+        Gaps.update(gaps, marked, today);
+        return seen;
     }
 
     private Result realMessage(SharedPreferences state, String message, Result result) {
