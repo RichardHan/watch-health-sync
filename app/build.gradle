@@ -13,11 +13,12 @@ android {
     namespace 'dev.watchhealth.sync'
     compileSdk 37
     defaultConfig {
-        applicationId 'dev.watchhealth.sync'
+        // Release (Google Play) package. Reverse of richardhan.github.io; cannot change after the first upload.
+        applicationId 'io.github.richardhan.watchhealth'
         minSdk 31
         targetSdk 36
-        versionCode 6
-        versionName '0.6'
+        versionCode 7
+        versionName '0.7'
         manifestPlaceholders = [watchAppLabel: '@string/app_name']
     }
     androidResources {
@@ -46,7 +47,6 @@ android {
     buildTypes {
         debug {
             signingConfig signingConfigs.previewDebug
-            applicationIdSuffix '.preview'
             versionNameSuffix '-preview'
             manifestPlaceholders = [watchAppLabel: '@string/app_name_preview']
         }
@@ -73,4 +73,12 @@ dependencies {
     testImplementation 'com.squareup.okhttp3:mockwebserver:4.12.0'
     testImplementation 'org.json:json:20240303'
     testImplementation 'junit:junit:4.13.2'
+}
+
+androidComponents {
+    // Preview/debug builds keep their original package, so the installed preview app, its data and
+    // its existing Android OAuth client keep working.
+    onVariants(selector().withBuildType('debug')) { variant ->
+        variant.applicationId.set('dev.watchhealth.sync.preview')
+    }
 }
