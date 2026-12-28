@@ -107,7 +107,13 @@ final class SheetBook {
         }
     }
 
-    void sync(String file, List<Tab> tabs) throws IOException, JSONException {
+    /** Receives a short line before each step of a sheet sync, for the app's progress display. */
+    interface Progress { void step(String text); }
+
+    void sync(String file, List<Tab> tabs) throws IOException, JSONException { sync(file, tabs, text -> {}); }
+
+    void sync(String file, List<Tab> tabs, Progress progress) throws IOException, JSONException {
+        progress.step("試算表：確認是你自己的私人表單…");
         String id = URLEncoder.encode(file, "UTF-8");
         JSONObject info = request(files + "/" + id + "?fields=ownedByMe,shared,trashed", null);
         if (!info.optBoolean("ownedByMe") || info.optBoolean("shared", true) || info.optBoolean("trashed"))
@@ -142,6 +148,7 @@ final class SheetBook {
             }
         }
 
+        progress.step("試算表：讀取現有的 Daily、Hourly 資料…");
         List<List<List<String>>> current = read(book, tabs);
         List<Map<Integer, List<String>>> changes = new ArrayList<>();
         JSONArray grow = new JSONArray();
@@ -162,9 +169,11 @@ final class SheetBook {
             coalesce(tab, diff, data);
         }
         if (data.length() == 0) return;
+        progress.step("試算表：寫入有變動的列…");
         if (grow.length() > 0) request(book + ":batchUpdate", new JSONObject().put("requests", grow));
         request(book + "/values:batchUpdate", new JSONObject().put("valueInputOption", "RAW").put("data", data));
 
+        progress.step("試算表：讀回來確認寫對了…");
         List<List<List<String>>> after = read(book, tabs);
         for (int t = 0; t < tabs.size(); t++) {
             Tab tab = tabs.get(t);

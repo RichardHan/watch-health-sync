@@ -133,4 +133,35 @@ public class AiAnalysisTest {
             server.shutdown();
         }
     }
+
+    @Test public void streamedLinesGiveTheirTextPieces() throws Exception {
+        assertEquals("睡眠", AiAnalysis.delta("data: {\"choices\":[{\"delta\":{\"content\":\"睡眠\"}}]}"));
+        assertEquals("", AiAnalysis.delta("data: {\"choices\":[{\"delta\":{\"role\":\"assistant\"}}]}"));
+        assertEquals("", AiAnalysis.delta(": OPENROUTER PROCESSING"));
+        assertEquals("", AiAnalysis.delta("data: [DONE]"));
+        assertEquals("", AiAnalysis.delta("data: {broken"));
+        assertTrue(AiAnalysis.streamDone("data: [DONE]"));
+        assertFalse(AiAnalysis.streamDone("data: {}"));
+        assertThrows(IllegalStateException.class,
+                () -> AiAnalysis.delta("data: {\"error\":{\"message\":\"quota\"}}"));
+        assertTrue(AiAnalysis.request("m", "hi", true).optBoolean("stream"));
+        assertFalse(AiAnalysis.request("m", "hi").has("stream"));
+    }
+
+    @Test public void streamIsReadToTheEndAndReportedAsItGrows() throws Exception {
+        List<String> seen = new ArrayList<>();
+        String answer = AiClient.events(new java.io.BufferedReader(new java.io.StringReader(
+                "data: {\"choices\":[{\"delta\":{\"content\":\"週日\"}}]}\n\n"
+                        + "data: {\"choices\":[{\"delta\":{\"content\":\"步數多\"}}]}\n\n"
+                        + "data: [DONE]\n")), seen::add);
+        assertEquals("週日步數多", answer);
+        assertEquals(List.of("週日", "週日步數多"), seen);
+    }
+
+    @Test public void dailyPromptNamesTheBaselineDaysWithWeekdays() {
+        TreeMap<LocalDate, Map<String, String>> days = AiAnalysis.days(sheet(LocalDate.of(2026, 12, 10), 16));
+        String prompt = AiAnalysis.dailyPrompt(days, LocalDate.of(2026, 12, 25));
+        assertTrue(prompt, prompt.contains("比較的前 7 天是 2026-12-18（週五）到 2026-12-24（週四）"));
+        assertTrue(AiAnalysis.SYSTEM.contains("不要自己推算星期"));
+    }
 }

@@ -20,7 +20,15 @@ import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
 
 public final class SyncWorker extends Worker {
-    private static final Object LOCK = new Object();
+    private static final java.util.concurrent.locks.ReentrantLock LOCK = new java.util.concurrent.locks.ReentrantLock();
+    /** Every real sync request carries this tag, so the app can show the progress of whichever one runs. */
+    static final String TAG_REAL = "watch-real";
+    /** One-time real syncs (the button and history follow-ups), which the app shows as queued. */
+    static final String TAG_ONCE = "watch-real-once";
+    static final String TAG_MANUAL = "watch-real-manual";
+    static final String PERIODIC = "watch-real-periodic";
+    /** Progress keys the worker publishes and the app reads. */
+    static final String STEP = "step", DONE = "done", TOTAL = "total";
     static final ZoneId TAIPEI = ZoneId.of("Asia/Taipei");
     static final String SCOPE = "https://www.googleapis.com/auth/drive.file";
     static SharedPreferences prefs(Context c) { return c.getSharedPreferences("sync", Context.MODE_PRIVATE); }
@@ -43,14 +51,35 @@ public final class SyncWorker extends Worker {
                 new PeriodicWorkRequest.Builder(SyncWorker.class, 24, TimeUnit.HOURS)
                         .setInitialDelay(24, TimeUnit.HOURS).setConstraints(network()).build());
     }
-    /** Every 15 minutes, the shortest interval Android's WorkManager allows. */
+    /** The background interval the person chose, one hour by default. */
+    static int interval(Context context) {
+        return SyncInterval.sanitize(prefs(context).getInt("realInterval", SyncInterval.DEFAULT));
+    }
+
+    /** Saves a new background interval and, if real sync is on, reschedules right away. */
+    static void setInterval(Context context, int minutes) {
+        prefs(context).edit().putInt("realInterval", SyncInterval.sanitize(minutes)).apply();
+        if (prefs(context).getBoolean("realEnabled", false)) scheduleReal(context);
+    }
+
+    /**
+     * Periodic real sync at the chosen interval. The schedule is only replaced when the interval
+     * changes, so opening the app does not push the next run back.
+     */
     static void scheduleReal(Context context) {
         WorkManager work = WorkManager.getInstance(context);
         work.cancelUniqueWork("watch-real-daily");
-        work.enqueueUniquePeriodicWork("watch-real-15m", ExistingPeriodicWorkPolicy.KEEP,
-                new PeriodicWorkRequest.Builder(SyncWorker.class, 15, TimeUnit.MINUTES)
+        // Older installs ran a fixed 15-minute schedule under this name.
+        work.cancelUniqueWork("watch-real-15m");
+        SharedPreferences state = prefs(context);
+        int minutes = interval(context);
+        boolean changed = state.getInt("realScheduled", 0) != minutes;
+        work.enqueueUniquePeriodicWork(PERIODIC,
+                changed ? ExistingPeriodicWorkPolicy.UPDATE : ExistingPeriodicWorkPolicy.KEEP,
+                new PeriodicWorkRequest.Builder(SyncWorker.class, minutes, TimeUnit.MINUTES)
                         .setInputData(new Data.Builder().putBoolean("real", true).build())
-                        .setConstraints(network()).build());
+                        .addTag(TAG_REAL).setConstraints(network()).build());
+        if (changed) state.edit().putInt("realScheduled", minutes).apply();
     }
 
     /** Next slice of a long history backfill, right after this one. */
@@ -58,7 +87,7 @@ public final class SyncWorker extends Worker {
         WorkManager.getInstance(context).enqueueUniqueWork("watch-real-continue", ExistingWorkPolicy.APPEND_OR_REPLACE,
                 new OneTimeWorkRequest.Builder(SyncWorker.class)
                         .setInputData(new Data.Builder().putBoolean("real", true).putString("source", "continue").build())
-                        .setConstraints(network()).build());
+                        .addTag(TAG_REAL).addTag(TAG_ONCE).setConstraints(network()).build());
     }
 
     /** Forget backfill progress so the next real sync starts again from the oldest readable day. */
@@ -66,23 +95,25 @@ public final class SyncWorker extends Worker {
         edit.remove("bfStart").remove("bfNext").remove("bfHistory").remove("bfWeekly").remove("bfLayout").remove("coverage").remove("gaps");
     }
 
+    /** Runs a real sync now. The app shows its progress; the last result stays visible until it ends. */
     static void queueReal(Context context) {
-        prefs(context).edit().putString("realStatus", "Real sync queued").apply();
         WorkManager.getInstance(context).enqueueUniqueWork("watch-real-now", ExistingWorkPolicy.KEEP,
                 new OneTimeWorkRequest.Builder(SyncWorker.class)
                         .setInputData(new Data.Builder().putBoolean("real", true).putString("source", "manual").build())
-                        .setConstraints(network()).build());
+                        .addTag(TAG_REAL).addTag(TAG_ONCE).addTag(TAG_MANUAL).setConstraints(network()).build());
     }
 
     static void stopReal(Context context) {
         SharedPreferences.Editor edit = prefs(context).edit().putBoolean("realEnabled", false).remove("realFile")
-                .remove("realVerified").remove("realLastRun").remove("realRuns").putString("realStatus", "Real sync is off");
+                .remove("realVerified").remove("realLastRun").remove("realRuns").remove("realScheduled")
+                .remove("realStatusAt").remove("realOutcome").putString("realStatus", "Real sync is off");
         resetBackfill(edit);
         edit.apply();
         WorkManager work = WorkManager.getInstance(context);
         work.cancelUniqueWork("watch-real-now");
         work.cancelUniqueWork("watch-real-daily");
         work.cancelUniqueWork("watch-real-15m");
+        work.cancelUniqueWork(PERIODIC);
         work.cancelUniqueWork("watch-real-continue");
     }
 
@@ -96,14 +127,31 @@ public final class SyncWorker extends Worker {
     public SyncWorker(@NonNull Context context, @NonNull WorkerParameters params) { super(context, params); }
 
     @NonNull @Override public Result doWork() {
-        synchronized (LOCK) {
-            if (!getInputData().getBoolean("real", false)) return sync();
+        boolean real = getInputData().getBoolean("real", false);
+        if (!LOCK.tryLock()) {
+            if (real) step("等前一次同步做完…");
+            LOCK.lock();
+        }
+        try {
+            if (!real) return sync();
             Result result = syncReal();
             // Sleep and resting heart-rate alerts read Health Connect on the phone; they never change the sheet.
-            if (!isStopped()) BodyAlerts.afterSync(getApplicationContext(), "manual".equals(getInputData().getString("source")));
+            if (!isStopped()) {
+                step("檢查睡眠和靜止心率…");
+                BodyAlerts.afterSync(getApplicationContext(), "manual".equals(getInputData().getString("source")));
+            }
             return result;
+        } finally {
+            LOCK.unlock();
         }
     }
+
+    /** Publishes the current step for the app's progress line; {@code total} 0 means no count. */
+    private void step(String text, int done, int total) {
+        setProgressAsync(new Data.Builder().putString(STEP, text).putInt(DONE, done).putInt(TOTAL, total).build());
+    }
+
+    private void step(String text) { step(text, 0, 0); }
     private Result sync() {
         Context context = getApplicationContext();
         SharedPreferences state = prefs(context);
@@ -163,7 +211,7 @@ public final class SyncWorker extends Worker {
         SharedPreferences state = prefs(context);
         String file = state.getString("realFile", "");
         if (file.isEmpty() || !state.getBoolean("realEnabled", false)) return Result.success();
-        // Only the 15-minute periodic request has no source (already-enqueued periodic work keeps its
+        // Only the periodic request has no source (already-enqueued periodic work keeps its
         // old input data), so this counts how often Android really runs the background schedule.
         if (getInputData().getString("source") == null) {
             long now = System.currentTimeMillis();
@@ -175,7 +223,9 @@ public final class SyncWorker extends Worker {
         }
         long started = android.os.SystemClock.elapsedRealtime();
         try {
+            step("檢查 Health Connect 權限…");
             WatchHealth.checkPermission(context);
+            step("取得 Google 授權…");
             AuthorizationResult auth = Tasks.await(Identity.getAuthorizationClient(context)
                     .authorize(request(false)), 45, TimeUnit.SECONDS);
             if (auth.hasResolution() || auth.getAccessToken() == null)
@@ -187,6 +237,7 @@ public final class SyncWorker extends Worker {
             // A newer layout (Hourly tab, Schema coverage) makes an existing install walk its history once more.
             if (!state.contains("bfNext") || state.getInt("bfLayout", 1) < LAYOUT
                     || (history && !state.getBoolean("bfHistory", false))) {
+                step("找 Health Connect 最早的一筆資料…");
                 LocalDate earliest = WatchHealth.earliestDay(context);
                 if (earliest == null) return realMessage(state,
                         "Health Connect 裡沒有可讀的資料。請確認 Samsung Health 已允許寫入 Health Connect，並開啟一次 Samsung Health。", Result.success());
@@ -208,10 +259,14 @@ public final class SyncWorker extends Worker {
             List<List<String>> hourly = new ArrayList<>();
             List<List<String>> events = new ArrayList<>();
             int pending = 0;
+            LocalDate readFrom = cursor;
+            int readTotal = (int) (today.toEpochDay() - readFrom.toEpochDay()) + 1;
             while (!cursor.isAfter(today)) {
                 if (!stillSelected(state, file)) return Result.success();
                 LocalDate to = cursor.plusDays(30);
                 if (to.isAfter(today)) to = today;
+                step("讀取 Health Connect：" + cursor + (cursor.equals(to) ? "" : " ～ " + to),
+                        (int) (cursor.toEpochDay() - readFrom.toEpochDay()), readTotal);
                 HealthBatch batch = WatchHealth.collect(context, cursor, to, today);
                 daily.addAll(batch.daily);
                 hourly.addAll(batch.hourly);
@@ -221,14 +276,15 @@ public final class SyncWorker extends Worker {
                 boolean timeUp = android.os.SystemClock.elapsedRealtime() - started > BUDGET_MS;
                 if (pending >= 366 || cursor.isAfter(today) || timeUp) {
                     if (!stillSelected(state, file)) return Result.success();
-                    coverage = write(book, file, coverage, gaps, granted, today, daily, hourly, events);
+                    coverage = write(book, file, coverage, gaps, granted, today, daily, hourly, events, this::step);
                     SharedPreferences.Editor edit = state.edit().putString("bfNext", cursor.toString())
                             .putString("coverage", coverage.serialize()).putString("gaps", Gaps.serialize(gaps));
                     if (cursor.isAfter(today)) {
                         edit.putLong("realVerified", System.currentTimeMillis());
                         if (weekly) edit.putLong("bfWeekly", System.currentTimeMillis());
                     } else {
-                        edit.putString("realStatus", "正在補歷史資料：已寫到 " + cursor.minusDays(1) + "，會自動繼續");
+                        edit.putString("realStatus", "正在補歷史資料：已寫到 " + cursor.minusDays(1) + "，會自動繼續")
+                                .putLong("realStatusAt", System.currentTimeMillis()).putString("realOutcome", "partial");
                     }
                     edit.apply();
                     daily.clear();
@@ -250,6 +306,7 @@ public final class SyncWorker extends Worker {
             for (LocalDate[] run : Gaps.runs(due)) {
                 if (!stillSelected(state, file)) return Result.success();
                 if (android.os.SystemClock.elapsedRealtime() - started > BUDGET_MS) break;
+                step("重抓缺資料的日子：" + run[0] + (run[0].equals(run[1]) ? "" : " ～ " + run[1]));
                 HealthBatch batch = WatchHealth.collect(context, run[0], run[1], today);
                 daily.addAll(batch.daily);
                 hourly.addAll(batch.hourly);
@@ -257,7 +314,7 @@ public final class SyncWorker extends Worker {
             }
             if (!daily.isEmpty()) {
                 if (!stillSelected(state, file)) return Result.success();
-                coverage = write(book, file, coverage, gaps, granted, today, daily, hourly, events);
+                coverage = write(book, file, coverage, gaps, granted, today, daily, hourly, events, this::step);
                 state.edit().putString("coverage", coverage.serialize()).putString("gaps", Gaps.serialize(gaps)).apply();
             }
             Gaps.prune(gaps, today);
@@ -294,19 +351,25 @@ public final class SyncWorker extends Worker {
      */
     private static Coverage write(SheetBook book, String file, Coverage coverage, java.util.TreeMap<LocalDate, String> gaps,
                                   java.util.Set<String> granted, LocalDate today, List<List<String>> daily,
-                                  List<List<String>> hourly, List<List<String>> events) throws IOException, org.json.JSONException {
+                                  List<List<String>> hourly, List<List<String>> events, SheetBook.Progress progress)
+            throws IOException, org.json.JSONException {
         Coverage seen = coverage.copy();
         seen.addRows(HealthTables.DAILY, HealthTables.dailyHeader(), daily);
         seen.addRows(HealthTables.HOURLY, HealthTables.hourlyHeader(), hourly);
         seen.addEvents(events);
         List<List<String>> marked = Gaps.mark(daily, seen);
-        book.sync(file, HealthTables.tabs(marked, hourly, events, new HealthTables.PhoneInfo(seen, granted, today)));
+        book.sync(file, HealthTables.tabs(marked, hourly, events, new HealthTables.PhoneInfo(seen, granted, today)), progress);
         Gaps.update(gaps, marked, today);
         return seen;
     }
 
+    /** Saves the run's result line with its time and outcome (done, retry or failed) for the app. */
     private Result realMessage(SharedPreferences state, String message, Result result) {
-        if (state.getBoolean("realEnabled", false)) state.edit().putString("realStatus", message).apply();
+        if (state.getBoolean("realEnabled", false)) {
+            String outcome = Result.success().equals(result) ? "done" : Result.retry().equals(result) ? "retry" : "failed";
+            state.edit().putString("realStatus", message).putLong("realStatusAt", System.currentTimeMillis())
+                    .putString("realOutcome", outcome).apply();
+        }
         return result;
     }
 
