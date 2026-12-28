@@ -117,7 +117,7 @@ public final class AiJobs {
                 AnalysisActivity.longDate(target)) : context.getString(R.string.title_daily, AnalysisActivity.longDate(target));
     }
 
-    static void notify(Context context, String title, String text, Intent open, int id) {
+    static void post(Context context, String title, String text, Intent open, int id) {
         NotificationManager manager = context.getSystemService(NotificationManager.class);
         if (manager == null) return;
         if (Build.VERSION.SDK_INT >= 33
@@ -177,13 +177,13 @@ public final class AiJobs {
                 long at = System.currentTimeMillis();
                 record(context, new AiHistory.Entry(at, job.id, title, model.label(text), body, AiHistory.Status.DONE));
                 String first = Markdown.firstLine(body);
-                notify(context, title, first, new Intent(context, AnalysisActivity.class).putExtra(EXTRA_ENTRY, at), job.id.hashCode());
+                post(context, title, first, new Intent(context, AnalysisActivity.class).putExtra(EXTRA_ENTRY, at), job.id.hashCode());
                 reschedule(context, job, ExistingWorkPolicy.APPEND_OR_REPLACE);
             } catch (Exception e) {
                 if (model.source == ModelSource.ON_DEVICE) {
                     // Android may only let the built-in model run while the app is on screen.
                     finish(context, job, title, model.label(text), text.get(R.string.jobs_open_app), AiHistory.Status.OPEN_APP);
-                    notify(context, title, text.get(R.string.jobs_open_app), new Intent(context, AnalysisActivity.class)
+                    post(context, title, text.get(R.string.jobs_open_app), new Intent(context, AnalysisActivity.class)
                             .putExtra(EXTRA_RUN_JOB, job.id).putExtra("target", target.toString()), job.id.hashCode());
                 } else if (inWindow && (e instanceof java.io.IOException) && !(e instanceof AiClient.AiError)) {
                     enqueue(context, job, due, AiJob.RETRY_MINUTES * 60_000L, ExistingWorkPolicy.APPEND_OR_REPLACE);
