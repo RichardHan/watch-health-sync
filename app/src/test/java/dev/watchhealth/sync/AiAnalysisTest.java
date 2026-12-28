@@ -141,7 +141,7 @@ public class AiAnalysisTest {
         }
     }
 
-    @Test public void streamedLinesGiveTheirTextPieces() {
+    @Test public void streamedLinesGiveTheirTextPieces() throws Exception {
         assertEquals("睡眠", AiAnalysis.delta("data: {\"choices\":[{\"delta\":{\"content\":\"睡眠\"}}]}"));
         assertEquals("", AiAnalysis.delta("data: {\"choices\":[{\"delta\":{\"role\":\"assistant\"}}]}"));
         assertEquals("", AiAnalysis.delta(": OPENROUTER PROCESSING"));
