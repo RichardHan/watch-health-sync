@@ -3,7 +3,6 @@ package dev.watchhealth.sync;
 import android.app.usage.UsageStatsManager;
 import android.content.ActivityNotFoundException;
 import android.content.Intent;
-import android.content.pm.ApplicationInfo;
 import android.content.IntentSender;
 import android.content.SharedPreferences;
 import android.content.res.ColorStateList;
@@ -173,9 +172,6 @@ public final class MainActivity extends AppCompatActivity {
         inventoryStatus = findViewById(R.id.inventory_status);
         inventoryButton = findViewById(R.id.inventory_button);
         inventoryButton.setOnClickListener(v -> inventory());
-        // The OAuth fingerprint and the synthetic test are for whoever builds the app, not for Play users.
-        boolean debuggable = (getApplicationInfo().flags & ApplicationInfo.FLAG_DEBUGGABLE) != 0;
-        findViewById(R.id.dev_tools).setVisibility(debuggable ? View.VISIBLE : View.GONE);
         ((TextView) findViewById(R.id.oauth_info)).setText(OAuthClientInfo.setupText(this));
         findViewById(R.id.oauth_copy).setOnClickListener(v -> copyOAuthInfo());
         testStatus = findViewById(R.id.test_status);
@@ -246,6 +242,8 @@ public final class MainActivity extends AppCompatActivity {
     }
 
     private void render() {
+        // The setup check card is for troubleshooting; it only shows in developer mode (see the privacy screen).
+        findViewById(R.id.advanced_card).setVisibility(DevMode.on(this) ? View.VISIBLE : View.GONE);
         boolean realActive = state.getBoolean("realEnabled", false);
         chip(syncChip, realActive);
         long lastReal = state.getLong("realVerified", 0);
