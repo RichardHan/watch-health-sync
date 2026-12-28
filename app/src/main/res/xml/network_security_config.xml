@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Plain http is allowed so a model server on the person's own network (Ollama, LiteLLM and so on)
+  can be used. The app itself only sends http to private addresses (LocalNetwork, checked again
+  after DNS in AiClient); everything else, including Google and cloud AI services, is https.
+-->
+<network-security-config>
+    <base-config cleartextTrafficPermitted="true" />
+</network-security-config>

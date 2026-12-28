@@ -30,20 +30,31 @@ final class SecretStore {
         return context.getSharedPreferences("ai", Context.MODE_PRIVATE);
     }
 
-    static boolean hasKey(Context context) { return prefs(context).contains("keyEnc"); }
+    /** Where a key is kept: the cloud service's key, or the optional key of a server on the local network. */
+    static final String CLOUD = "keyEnc", LOCAL = "localKeyEnc";
 
-    static void saveKey(Context context, String secret) throws GeneralSecurityException {
+    static boolean hasKey(Context context) { return hasKey(context, CLOUD); }
+
+    static boolean hasKey(Context context, String slot) { return prefs(context).contains(slot); }
+
+    static void saveKey(Context context, String secret) throws GeneralSecurityException { saveKey(context, CLOUD, secret); }
+
+    static String loadKey(Context context) { return loadKey(context, CLOUD); }
+
+    static void clearKey(Context context) { clearKey(context, CLOUD); }
+
+    static void saveKey(Context context, String slot, String secret) throws GeneralSecurityException {
         Cipher cipher = Cipher.getInstance(CIPHER);
         cipher.init(Cipher.ENCRYPT_MODE, key());
         byte[] sealed = cipher.doFinal(secret.trim().getBytes(StandardCharsets.UTF_8));
         String value = Base64.encodeToString(cipher.getIV(), Base64.NO_WRAP) + ":"
                 + Base64.encodeToString(sealed, Base64.NO_WRAP);
-        prefs(context).edit().putString("keyEnc", value).apply();
+        prefs(context).edit().putString(slot, value).apply();
     }
 
     /** The saved key, or an empty string when none is saved or it can no longer be decrypted. */
-    static String loadKey(Context context) {
-        String value = prefs(context).getString("keyEnc", "");
+    static String loadKey(Context context, String slot) {
+        String value = prefs(context).getString(slot, "");
         int split = value.indexOf(':');
         if (split <= 0) return "";
         try {
@@ -54,12 +65,12 @@ final class SecretStore {
                     StandardCharsets.UTF_8);
         } catch (GeneralSecurityException | IllegalArgumentException e) {
             // The Keystore key was reset (for example after clearing credentials): ask for the key again.
-            clearKey(context);
+            clearKey(context, slot);
             return "";
         }
     }
 
-    static void clearKey(Context context) { prefs(context).edit().remove("keyEnc").apply(); }
+    static void clearKey(Context context, String slot) { prefs(context).edit().remove(slot).apply(); }
 
     private static SecretKey key() throws GeneralSecurityException {
         try {

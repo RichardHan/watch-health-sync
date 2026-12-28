@@ -67,12 +67,23 @@ final class AiAnalysis {
     }
 
     /** Columns that hold measurements (not keys or bookkeeping), in sheet order, with their units. */
-    static Map<String, String> measures() {
+    static Map<String, String> measures() { return measures(false); }
+
+    /**
+     * The main columns only, for the phone's built-in model, which reads a much shorter prompt
+     * than a cloud model.
+     */
+    static final java.util.Set<String> CORE = java.util.Set.of("steps", "active_kcal", "exercise_min", "hr_avg_bpm",
+            "resting_hr_bpm", "resting_hr_est_bpm", "hrv_rmssd_avg_ms", "spo2_avg_pct", "sleep_asleep_min",
+            "sleep_deep_min", "sleep_rem_min", "sleep_awake_min", "weight_kg");
+
+    static Map<String, String> measures(boolean compact) {
         Map<String, String> units = new LinkedHashMap<>();
         for (String[] column : HealthTables.DAILY_COLUMNS) {
             String name = column[0];
             if (name.equals("date") || name.equals("day_complete") || name.equals("updated_at")
                     || name.equals(HealthTables.MISSING)) continue;
+            if (compact && !CORE.contains(name)) continue;
             units.put(name, column[1]);
         }
         return units;
@@ -83,18 +94,29 @@ final class AiAnalysis {
      * URL such as https://api.openai.com/v1 or the full .../chat/completions URL. Only https is
      * allowed, because the API key travels in the request.
      */
-    static String endpoint(String typed) {
+    static String endpoint(String typed) { return endpoint(typed, false); }
+
+    /**
+     * Like {@link #endpoint(String)}; with {@code localNetwork}, plain http is also allowed for an
+     * address on the person's own network (see {@link LocalNetwork}), for a self-hosted server.
+     */
+    static String endpoint(String typed, boolean localNetwork) {
         String value = typed == null ? "" : typed.trim();
         while (value.endsWith("/")) value = value.substring(0, value.length() - 1);
-        if (value.isEmpty()) throw new UserMessage(R.string.ai_endpoint_missing);
+        if (value.isEmpty()) throw new UserMessage(localNetwork ? R.string.local_endpoint_missing : R.string.ai_endpoint_missing);
         URI uri;
         try {
             uri = new URI(value);
         } catch (URISyntaxException e) {
             throw new UserMessage(R.string.ai_endpoint_invalid);
         }
-        if (!"https".equalsIgnoreCase(uri.getScheme()) || uri.getHost() == null || uri.getHost().isEmpty())
-            throw new UserMessage(R.string.ai_endpoint_https);
+        String scheme = uri.getScheme();
+        if (uri.getHost() == null || uri.getHost().isEmpty() || scheme == null)
+            throw new UserMessage(localNetwork ? R.string.local_endpoint_invalid : R.string.ai_endpoint_https);
+        boolean https = scheme.equalsIgnoreCase("https");
+        boolean http = scheme.equalsIgnoreCase("http");
+        if (!https && !(http && localNetwork && LocalNetwork.privateName(uri.getHost())))
+            throw new UserMessage(localNetwork ? R.string.local_endpoint_public_http : R.string.ai_endpoint_https);
         if (uri.getRawQuery() != null || uri.getRawFragment() != null || uri.getRawUserInfo() != null)
             throw new UserMessage(R.string.ai_endpoint_extras);
         return value.endsWith("/chat/completions") ? value : value + "/chat/completions";
@@ -132,6 +154,11 @@ final class AiAnalysis {
 
     /** The user message for one day, compared with the 7 days before it. */
     static String dailyPrompt(TreeMap<LocalDate, Map<String, String>> days, LocalDate day) {
+        return dailyPrompt(days, day, false);
+    }
+
+    /** With {@code compact}, only the {@link #CORE} columns, for the phone's built-in model. */
+    static String dailyPrompt(TreeMap<LocalDate, Map<String, String>> days, LocalDate day, boolean compact) {
         Map<String, String> values = days.get(day);
         if (!hasMeasures(values)) throw new UserMessage(R.string.ai_no_day_data, day.toString());
         LocalDate from = day.minusDays(DAILY_BASELINE_DAYS);
@@ -142,7 +169,7 @@ final class AiAnalysis {
         if (!complete(values)) text.append("This day is not over yet; its numbers are only up to now.\n");
         text.append("\nColumn (unit): that day | average of the ").append(DAILY_BASELINE_DAYS)
                 .append(" days before (days with data)\n");
-        for (Map.Entry<String, String> column : measures().entrySet()) {
+        for (Map.Entry<String, String> column : measures(compact).entrySet()) {
             String name = column.getKey();
             Double value = number(values.get(name));
             double[] usual = average(days, from, day.minusDays(1), name);
@@ -157,12 +184,17 @@ final class AiAnalysis {
 
     /** The user message for the 7 days ending on {@code end}, compared with the 4 weeks before. */
     static String weeklyPrompt(TreeMap<LocalDate, Map<String, String>> days, LocalDate end) {
+        return weeklyPrompt(days, end, false);
+    }
+
+    /** With {@code compact}, only the {@link #CORE} columns, for the phone's built-in model. */
+    static String weeklyPrompt(TreeMap<LocalDate, Map<String, String>> days, LocalDate end, boolean compact) {
         LocalDate start = end.minusDays(6);
         List<String> used = new ArrayList<>();
         int withData = 0;
         for (LocalDate d = start; !d.isAfter(end); d = d.plusDays(1)) if (hasMeasures(days.get(d))) withData++;
         if (withData == 0) throw new UserMessage(R.string.ai_no_week_data, start.toString(), end.toString());
-        for (String name : measures().keySet()) {
+        for (String name : measures(compact).keySet()) {
             if (average(days, start, end, name) != null) used.add(name);
         }
         LocalDate baseFrom = start.minusDays(WEEKLY_BASELINE_DAYS);
@@ -184,7 +216,7 @@ final class AiAnalysis {
             text.append(',').append(values == null ? "(no row in the sheet)"
                     : values.getOrDefault(HealthTables.MISSING, "").replace(',', ';')).append('\n');
         }
-        Map<String, String> units = measures();
+        Map<String, String> units = measures(compact);
         text.append("\nColumn (unit): this week's average | average of the 4 weeks before (days with data)\n");
         for (String name : used) {
             double[] week = average(days, start, end, name);

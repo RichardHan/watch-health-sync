@@ -27,6 +27,12 @@ final class Markdown {
 
     private Markdown() {}
 
+    /** The first line with text, without Markdown marks, for a notification. */
+    static String firstLine(String markdown) {
+        for (Line line : parse(markdown)) if (!line.text.isEmpty()) return line.text;
+        return "";
+    }
+
     static List<Line> parse(String markdown) {
         List<Line> lines = new ArrayList<>();
         if (markdown == null) return lines;

@@ -21,6 +21,22 @@ Tap **Open AI analysis** on the home screen. Enter an OpenAI-compatible endpoint
 
 Pick a day with ◀ ▶ (yesterday by default) and choose **Day** or **Week** and tap **Analyze**. The app reads the Daily tab of the private health sheet you chose under **Real watch data** (only the key column and the rows it needs), and sends the model that day's non-blank values with the 7 days before as the usual range, or the 7 days ending on that day as CSV with the 4 weeks before as the usual range. Blank values are sent as "no record", never as zero, together with `missing_data`. The answer is in the phone's language and is kept on screen until the next summary; **Copy** or **Share** copies it. It is not medical advice.
 
+### Where the model runs
+
+Under **AI model**, choose one:
+
+- **This phone**: the phone's built-in model (Gemini Nano through Android AICore and ML Kit's Prompt API). Free, no key, nothing leaves the phone. Only some newer phones have it; the app offers **Download model** when the phone can fetch it. It gets a shorter prompt with the main columns only. Android may only let it run while the app is on screen.
+- **My server**: an OpenAI-compatible server on your own network (Ollama `http://<pc>:11434/v1`, LM Studio, LiteLLM and so on). Plain `http://` is accepted only for local addresses (10.x, 172.16-31.x, 192.168.x, 100.64-127.x, loopback, IPv6 ULA/link-local, `.local`/`.lan`/`.home.arpa`/`.internal`), and the address is checked again after DNS before a request is sent. The key is optional.
+- **Cloud**: the endpoint, model and key as before. It uses your own key and the provider may charge per summary; the app says so next to it and asks once when you pick it.
+
+### Scheduled summaries
+
+Two schedules are there from the start, both off: a daily summary of the day before every night at 03:00, and a weekly summary of the 7 days before on Mondays at 08:00. Tap one to change the type, time, days and condition. By default a run only starts while the phone is charging or above 90% battery; if it is not, the app looks again every 15 minutes for up to 3 hours and then skips that run and notes it under **History**. A finished summary comes as a notification and is kept in **History** (last 20). Turning a schedule on with a cloud model shows that each run may cost money. If the built-in model refuses to run in the background, the notification asks you to open the app, and tapping it makes the summary there.
+
+### Let another AI read the sheet
+
+**Copy prompt** copies a ready-to-paste prompt for ChatGPT, Gemini, Claude or another AI: the sheet's link, the tab layout and how to read it (blank is not zero, sleep on the wake date, time zone, no medical diagnosis). That AI needs its own access to your Google Drive (for example its Google Drive connection); the sheet itself stays owner-only.
+
 ## Sheet format (for other apps)
 
 All times are Asia/Taipei (UTC+08:00). Blank means no data, never zero. The first column of every tab is a unique key; rows are updated in place. Columns are only ever added on the right, never renamed. Daily is sorted by date, Hourly by hour and Events by start. The sync refuses to write when the spreadsheet is shared with other accounts; another app that reads the sheet with your own Google account works.
