@@ -12,7 +12,7 @@ final class FakeText implements Text {
         return "<" + id + "#" + count + Arrays.toString(args) + ">";
     }
 
-    static String of(int id, Object... args) { return new FakeText().get(id, args); }
+    static String str(int id, Object... args) { return new FakeText().get(id, args); }
 
-    static String plural(int id, int count, Object... args) { return new FakeText().plural(id, count, args); }
+    static String pl(int id, int count, Object... args) { return new FakeText().plural(id, count, args); }
 }

@@ -69,10 +69,10 @@ public class GapsTest {
         assertEquals("2026-12-09=sleep,2026-12-12=sleep", Gaps.serialize(gaps));
         assertEquals(gaps, Gaps.parse(Gaps.serialize(gaps)));
         Text text = new FakeText();
-        String sep = FakeText.of(R.string.list_separator);
-        String sleep = FakeText.of(R.string.kind_sleep);
-        assertEquals(FakeText.of(R.string.gaps_summary, 30,
-                FakeText.plural(R.plurals.gaps_kind_days, 2, sleep, 2, "12-09" + sep + "12-12")), Gaps.summary(text, gaps));
+        String sep = FakeText.str(R.string.list_separator);
+        String sleep = FakeText.str(R.string.kind_sleep);
+        assertEquals(FakeText.str(R.string.gaps_summary, 30,
+                FakeText.pl(R.plurals.gaps_kind_days, 2, sleep, 2, "12-09" + sep + "12-12")), Gaps.summary(text, gaps));
 
         // Thirty days later the old gaps are no longer retried.
         Gaps.prune(gaps, LocalDate.of(2027, 1, 11));
@@ -97,11 +97,11 @@ public class GapsTest {
         TreeMap<LocalDate, String> gaps = new TreeMap<>();
         for (int i = 1; i <= 7; i++) gaps.put(LocalDate.of(2026, 12, i), "sleep");
         gaps.put(LocalDate.of(2026, 12, 3), "sleep;spo2");
-        String sep = FakeText.of(R.string.list_separator);
-        String sleep = FakeText.plural(R.plurals.gaps_kind_days, 7, FakeText.of(R.string.kind_sleep), 7,
-                FakeText.of(R.string.gaps_more, String.join(sep, "12-03", "12-04", "12-05", "12-06", "12-07")));
-        String spo2 = FakeText.plural(R.plurals.gaps_kind_days, 1, FakeText.of(R.string.kind_spo2), 1, "12-03");
-        assertEquals(FakeText.of(R.string.gaps_summary, 30, sleep + FakeText.of(R.string.group_separator) + spo2),
+        String sep = FakeText.str(R.string.list_separator);
+        String sleep = FakeText.pl(R.plurals.gaps_kind_days, 7, FakeText.str(R.string.kind_sleep), 7,
+                FakeText.str(R.string.gaps_more, String.join(sep, "12-03", "12-04", "12-05", "12-06", "12-07")));
+        String spo2 = FakeText.pl(R.plurals.gaps_kind_days, 1, FakeText.str(R.string.kind_spo2), 1, "12-03");
+        assertEquals(FakeText.str(R.string.gaps_summary, 30, sleep + FakeText.str(R.string.group_separator) + spo2),
                 Gaps.summary(new FakeText(), gaps));
     }
 }

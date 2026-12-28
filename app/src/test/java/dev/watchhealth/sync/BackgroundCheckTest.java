@@ -30,22 +30,22 @@ public class BackgroundCheckTest {
 
     @Test public void summaryReadsPlainly() {
         Text t = new FakeText();
-        String hourly = FakeText.plural(R.plurals.every_hours, 1, 1);
-        assertEquals(FakeText.of(R.string.background_never, hourly), BackgroundCheck.summary(t, "", 0, NOW, 60));
+        String hourly = FakeText.pl(R.plurals.every_hours, 1, 1);
+        assertEquals(FakeText.str(R.string.background_never, hourly), BackgroundCheck.summary(t, "", 0, NOW, 60));
         String log = BackgroundCheck.add(BackgroundCheck.add("", NOW - 95 * MIN), NOW - 20 * MIN);
-        assertEquals(FakeText.of(R.string.background_summary, FakeText.plural(R.plurals.every_minutes, 15, 15),
-                        FakeText.plural(R.plurals.ago_minutes, 20, 20), FakeText.plural(R.plurals.background_runs, 2, 2), 96),
+        assertEquals(FakeText.str(R.string.background_summary, FakeText.pl(R.plurals.every_minutes, 15, 15),
+                        FakeText.pl(R.plurals.ago_minutes, 20, 20), FakeText.pl(R.plurals.background_runs, 2, 2), 96),
                 BackgroundCheck.summary(t, log, NOW - 20 * MIN, NOW, 15));
-        assertEquals(FakeText.of(R.string.background_summary, FakeText.plural(R.plurals.every_hours, 3, 3),
-                        FakeText.plural(R.plurals.ago_minutes, 20, 20), FakeText.plural(R.plurals.background_runs, 2, 2), 8),
+        assertEquals(FakeText.str(R.string.background_summary, FakeText.pl(R.plurals.every_hours, 3, 3),
+                        FakeText.pl(R.plurals.ago_minutes, 20, 20), FakeText.pl(R.plurals.background_runs, 2, 2), 8),
                 BackgroundCheck.summary(t, log, NOW - 20 * MIN, NOW, 180));
-        assertEquals(FakeText.of(R.string.ago_now), BackgroundCheck.ago(t, NOW, NOW));
-        assertEquals(FakeText.of(R.string.ago_hours_minutes, 1, 35), BackgroundCheck.ago(t, NOW - 95 * MIN, NOW));
-        assertEquals(FakeText.plural(R.plurals.ago_hours, 2, 2), BackgroundCheck.ago(t, NOW - 120 * MIN, NOW));
+        assertEquals(FakeText.str(R.string.ago_now), BackgroundCheck.ago(t, NOW, NOW));
+        assertEquals(FakeText.str(R.string.ago_hours_minutes, 1, 35), BackgroundCheck.ago(t, NOW - 95 * MIN, NOW));
+        assertEquals(FakeText.pl(R.plurals.ago_hours, 2, 2), BackgroundCheck.ago(t, NOW - 120 * MIN, NOW));
     }
 
     @Test public void bucketsHavePlainNames() {
-        assertEquals(FakeText.of(R.string.bucket_rare), BackgroundCheck.bucket(new FakeText(), 40));
-        assertEquals(FakeText.of(R.string.bucket_unknown, 99), BackgroundCheck.bucket(new FakeText(), 99));
+        assertEquals(FakeText.str(R.string.bucket_rare), BackgroundCheck.bucket(new FakeText(), 40));
+        assertEquals(FakeText.str(R.string.bucket_unknown, 99), BackgroundCheck.bucket(new FakeText(), 99));
     }
 }
