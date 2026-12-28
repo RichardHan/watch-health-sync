@@ -330,7 +330,7 @@
     <string name="local_endpoint_invalid">The server address is not a valid web address.</string>
     <string name="local_endpoint_public_http">Plain http is only allowed for addresses on your own network (like 192.168.x.x or a .local name). Use https for anything else.</string>
     <string name="jobs_title">Scheduled summaries</string>
-    <string name="jobs_text">Runs a summary by itself and sends a notification. By default it only runs while the phone is charging or above 90% battery; if not, it waits up to 3 hours and then skips that run.</string>
+    <string name="jobs_text" formatted="false">Runs a summary by itself and sends a notification. By default it only runs while the phone is charging or above 90% battery; if not, it waits up to 3 hours and then skips that run.</string>
     <string name="jobs_when">%1$s, %2$s</string>
     <string name="jobs_every_day">Every day</string>
     <string name="jobs_detail">%1$s · %2$s</string>
@@ -340,7 +340,7 @@
     <string name="jobs_time">Time</string>
     <string name="jobs_days">Days</string>
     <string name="jobs_condition">Run only when</string>
-    <string name="condition_charging_or_full">Charging or battery above 90%</string>
+    <string name="condition_charging_or_full" formatted="false">Charging or battery above 90%</string>
     <string name="condition_charging">Charging</string>
     <string name="condition_any">Any time</string>
     <string name="jobs_cloud_title">Scheduled summaries with a cloud model</string>
@@ -349,7 +349,7 @@
     <string name="jobs_channel">AI summaries</string>
     <string name="jobs_history">History</string>
     <string name="jobs_history_empty">No scheduled summaries yet.</string>
-    <string name="jobs_skipped_battery">Skipped: the phone was not charging or above 90% within 3 hours of the set time.</string>
+    <string name="jobs_skipped_battery" formatted="false">Skipped: the phone was not charging or above 90% within 3 hours of the set time.</string>
     <string name="jobs_open_app">Android only lets the built-in model run while the app is open. Tap to make this summary now.</string>
     <string name="history_line">%1$s · %2$s · %3$s</string>
     <string name="history_done">done</string>

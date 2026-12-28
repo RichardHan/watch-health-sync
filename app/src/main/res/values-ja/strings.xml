@@ -328,7 +328,7 @@
     <string name="local_endpoint_invalid">サーバーのアドレスが正しい URL ではありません。</string>
     <string name="local_endpoint_public_http">http は自分のネットワーク内のアドレス（192.168.x.x や .local など）にだけ使えます。それ以外は https を使ってください。</string>
     <string name="jobs_title">スケジュール要約</string>
-    <string name="jobs_text">自動で要約を作って通知します。標準では充電中か電池残量 90% 以上のときだけ実行し、条件を満たさない場合は最大 3 時間待ってからその回をスキップします。</string>
+    <string name="jobs_text" formatted="false">自動で要約を作って通知します。標準では充電中か電池残量 90% 以上のときだけ実行し、条件を満たさない場合は最大 3 時間待ってからその回をスキップします。</string>
     <string name="jobs_when">%1$s %2$s</string>
     <string name="jobs_every_day">毎日</string>
     <string name="jobs_detail">%1$s · %2$s</string>
@@ -338,7 +338,7 @@
     <string name="jobs_time">時刻</string>
     <string name="jobs_days">曜日</string>
     <string name="jobs_condition">実行する条件</string>
-    <string name="condition_charging_or_full">充電中または電池残量 90% 以上</string>
+    <string name="condition_charging_or_full" formatted="false">充電中または電池残量 90% 以上</string>
     <string name="condition_charging">充電中</string>
     <string name="condition_any">いつでも</string>
     <string name="jobs_cloud_title">クラウドモデルでのスケジュール要約</string>
@@ -347,7 +347,7 @@
     <string name="jobs_channel">AI 要約</string>
     <string name="jobs_history">履歴</string>
     <string name="jobs_history_empty">スケジュール要約はまだありません。</string>
-    <string name="jobs_skipped_battery">スキップしました：設定時刻から 3 時間以内に、充電中または電池残量 90% 以上になりませんでした。</string>
+    <string name="jobs_skipped_battery" formatted="false">スキップしました：設定時刻から 3 時間以内に、充電中または電池残量 90% 以上になりませんでした。</string>
     <string name="jobs_open_app">Android はアプリを開いているときだけ内蔵モデルの実行を許可します。タップすると今すぐこの要約を作ります。</string>
     <string name="history_line">%1$s · %2$s · %3$s</string>
     <string name="history_done">完了</string>

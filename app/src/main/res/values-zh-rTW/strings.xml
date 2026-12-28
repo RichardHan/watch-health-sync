@@ -328,7 +328,7 @@
     <string name="local_endpoint_invalid">伺服器位址不是正確的網址。</string>
     <string name="local_endpoint_public_http">只有你自己網路裡的位址（例如 192.168.x.x 或 .local 名稱）可以用 http，其他請用 https。</string>
     <string name="jobs_title">排程摘要</string>
-    <string name="jobs_text">自動產生摘要並跳通知。預設只在手機充電中或電量 90% 以上時執行；條件不符時最多等 3 小時，之後就跳過這一次。</string>
+    <string name="jobs_text" formatted="false">自動產生摘要並跳通知。預設只在手機充電中或電量 90% 以上時執行；條件不符時最多等 3 小時，之後就跳過這一次。</string>
     <string name="jobs_when">%1$s %2$s</string>
     <string name="jobs_every_day">每天</string>
     <string name="jobs_detail">%1$s · %2$s</string>
@@ -338,7 +338,7 @@
     <string name="jobs_time">時間</string>
     <string name="jobs_days">星期</string>
     <string name="jobs_condition">只在這時候執行</string>
-    <string name="condition_charging_or_full">充電中或電量 90% 以上</string>
+    <string name="condition_charging_or_full" formatted="false">充電中或電量 90% 以上</string>
     <string name="condition_charging">充電中</string>
     <string name="condition_any">隨時</string>
     <string name="jobs_cloud_title">用雲端模型做排程摘要</string>
@@ -347,7 +347,7 @@
     <string name="jobs_channel">AI 摘要</string>
     <string name="jobs_history">紀錄</string>
     <string name="jobs_history_empty">還沒有排程摘要。</string>
-    <string name="jobs_skipped_battery">已跳過：設定時間後 3 小時內，手機都沒有在充電或電量 90% 以上。</string>
+    <string name="jobs_skipped_battery" formatted="false">已跳過：設定時間後 3 小時內，手機都沒有在充電或電量 90% 以上。</string>
     <string name="jobs_open_app">Android 只允許 App 開著時使用內建模型。點一下就能現在產生這份摘要。</string>
     <string name="history_line">%1$s · %2$s · %3$s</string>
     <string name="history_done">完成</string>
