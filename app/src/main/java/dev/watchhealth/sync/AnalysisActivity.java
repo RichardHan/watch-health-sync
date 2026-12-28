@@ -103,7 +103,7 @@ public final class AnalysisActivity extends AppCompatActivity {
         MaterialToolbar toolbar = findViewById(R.id.toolbar);
         toolbar.setNavigationOnClickListener(v -> finish());
         ai = SecretStore.prefs(this);
-        LocalDate today = LocalDate.now(SyncWorker.TAIPEI);
+        LocalDate today = LocalDate.now(SyncWorker.zone());
         day = saved != null && saved.containsKey("day") ? LocalDate.parse(saved.getString("day")) : today.minusDays(1);
 
         dateLabel = findViewById(R.id.date_label);
@@ -197,7 +197,7 @@ public final class AnalysisActivity extends AppCompatActivity {
             for (AiJob job : AiJobs.load(this)) {
                 if (!job.id.equals(jobId)) continue;
                 String target = intent.getStringExtra("target");
-                day = target == null ? LocalDate.now(SyncWorker.TAIPEI).minusDays(1) : LocalDate.parse(target);
+                day = target == null ? LocalDate.now(SyncWorker.zone()).minusDays(1) : LocalDate.parse(target);
                 period.check(job.week ? R.id.period_week : R.id.period_day);
                 render();
                 analyse(job.week, job);
@@ -271,7 +271,7 @@ public final class AnalysisActivity extends AppCompatActivity {
     }
 
     private void render() {
-        LocalDate today = LocalDate.now(SyncWorker.TAIPEI);
+        LocalDate today = LocalDate.now(SyncWorker.zone());
         if (day.isAfter(today)) day = today;
         String date = longDate(day);
         dateLabel.setText(day.equals(today) ? getString(R.string.date_today, date)
@@ -706,7 +706,7 @@ public final class AnalysisActivity extends AppCompatActivity {
             Snackbar.make(root, R.string.ai_choose_sheet_first, Snackbar.LENGTH_LONG).show();
             return null;
         }
-        return SheetPrompt.build(file, AiAnalysis.language(Locale.getDefault()), SyncWorker.TAIPEI.getId());
+        return SheetPrompt.build(file, AiAnalysis.language(Locale.getDefault()), SyncWorker.zone().getId());
     }
 
     /** An error from the sheet, Google sign-in or the model, in the phone's language and without the key. */

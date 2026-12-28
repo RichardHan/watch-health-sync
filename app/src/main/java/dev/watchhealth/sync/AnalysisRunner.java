@@ -82,7 +82,7 @@ final class AnalysisRunner {
 
     /** Instructions for the model, asking for an answer in the phone's language. */
     static String system() {
-        return AiAnalysis.system(AiAnalysis.language(Locale.getDefault()), SyncWorker.TAIPEI.getId());
+        return AiAnalysis.system(AiAnalysis.language(Locale.getDefault()), SyncWorker.zone().getId());
     }
 
     /** Sends one prompt to the model and returns its answer, with the key removed. */

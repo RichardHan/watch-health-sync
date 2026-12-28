@@ -6,7 +6,7 @@ import java.util.Map;
 import java.util.TreeMap;
 
 /**
- * Remembers, per sheet column, the first and last Taipei date the app wrote a non-blank value.
+ * Remembers, per sheet column, the first and last local date the app wrote a non-blank value.
  * The Schema tab uses it to tell a reader which columns this phone really fills. Keys are
  * "Daily.steps", "Hourly.hr_avg_bpm", "Events.*" (any event) and "Events.type:sleep".
  * Stored as "key=first,last;key=first,last" in SharedPreferences.

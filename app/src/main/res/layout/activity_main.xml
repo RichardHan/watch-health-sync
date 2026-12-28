@@ -485,6 +485,13 @@
                         android:layout_height="wrap_content"
                         android:text="@string/inventory_button" />
 
+                    <!-- Developer tools: shown only in debug builds. -->
+                    <LinearLayout
+                        android:id="@+id/dev_tools"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:orientation="vertical">
+
                     <com.google.android.material.divider.MaterialDivider
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
@@ -565,6 +572,7 @@
                     <TextView
                         android:id="@+id/test_samples"
                         style="@style/Widget.WatchHealth.Small" />
+                    </LinearLayout>
                 </LinearLayout>
             </LinearLayout>
         </com.google.android.material.card.MaterialCardView>

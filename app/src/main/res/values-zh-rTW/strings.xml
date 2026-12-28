@@ -52,8 +52,8 @@
     <string name="step_sheet_button">選擇</string>
     <string name="step_sheet_change">更換</string>
     <string name="step_battery_title">允許背景執行</string>
-    <string name="step_battery_text">避免 Android 延後同步。</string>
-    <string name="step_battery_button">允許</string>
+    <string name="step_battery_text">會開啟這個 App 的設定。點「電池」，再選「不受限制」，避免 Android 延後同步。</string>
+    <string name="step_battery_button">開啟設定</string>
     <string name="step_done">完成</string>
     <string name="step_todo">待完成</string>
     <string name="setup_how">運作方式</string>
@@ -68,7 +68,7 @@
     <string name="battery_exempt">電池最佳化：已關閉，背景可正常執行</string>
     <string name="battery_optimized">電池最佳化：開啟中，Android 可能延後背景同步</string>
     <string name="battery_already">已經允許背景執行。</string>
-    <string name="battery_settings_missing">這支手機沒有電池最佳化設定頁。</string>
+    <string name="battery_settings_missing">這支手機沒有這個 App 的電池設定頁。</string>
     <string name="standby_bucket">Android 待機分組：%1$s</string>
     <string name="background_samsung_tip">三星手機另外要到「設定 › 電池 › 背景使用限制」，確認本 App 不在「睡眠中的應用程式」或「深度睡眠中的應用程式」，並可加入「永不睡眠的應用程式」。</string>
     <string name="bucket_exempted">不受限制</string>

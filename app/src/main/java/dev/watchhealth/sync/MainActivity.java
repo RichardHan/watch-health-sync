@@ -3,6 +3,7 @@ package dev.watchhealth.sync;
 import android.app.usage.UsageStatsManager;
 import android.content.ActivityNotFoundException;
 import android.content.Intent;
+import android.content.pm.ApplicationInfo;
 import android.content.IntentSender;
 import android.content.SharedPreferences;
 import android.content.res.ColorStateList;
@@ -172,6 +173,9 @@ public final class MainActivity extends AppCompatActivity {
         inventoryStatus = findViewById(R.id.inventory_status);
         inventoryButton = findViewById(R.id.inventory_button);
         inventoryButton.setOnClickListener(v -> inventory());
+        // The OAuth fingerprint and the synthetic test are for whoever builds the app, not for Play users.
+        boolean debuggable = (getApplicationInfo().flags & ApplicationInfo.FLAG_DEBUGGABLE) != 0;
+        findViewById(R.id.dev_tools).setVisibility(debuggable ? View.VISIBLE : View.GONE);
         ((TextView) findViewById(R.id.oauth_info)).setText(OAuthClientInfo.setupText(this));
         findViewById(R.id.oauth_copy).setOnClickListener(v -> copyOAuthInfo());
         testStatus = findViewById(R.id.test_status);
@@ -182,7 +186,7 @@ public final class MainActivity extends AppCompatActivity {
         testRun.setOnClickListener(v -> SyncWorker.queue(this, 0));
         testDelayed.setOnClickListener(v -> SyncWorker.queue(this, 1));
         StringBuilder samples = new StringBuilder(getString(R.string.test_samples));
-        for (List<String> row : Summaries.fixtures(LocalDate.now(SyncWorker.TAIPEI))) {
+        for (List<String> row : Summaries.fixtures(LocalDate.now(SyncWorker.zone()))) {
             boolean sleep = row.get(0).endsWith("/sleep");
             samples.append("\n").append(row.get(2)).append(" · ").append(sleep
                     ? getString(R.string.test_sample_sleep, row.get(7))
@@ -319,7 +323,7 @@ public final class MainActivity extends AppCompatActivity {
             List<List<String>> rows = null;
             String error = null;
             try {
-                rows = WatchHealth.completedDays(getApplicationContext(), LocalDate.now(SyncWorker.TAIPEI));
+                rows = WatchHealth.completedDays(getApplicationContext(), LocalDate.now(SyncWorker.zone()));
                 if (rows.isEmpty()) error = getString(R.string.preview_empty);
             } catch (RuntimeException e) {
                 error = getString(R.string.preview_failed);
@@ -561,15 +565,17 @@ public final class MainActivity extends AppCompatActivity {
         return result;
     }
 
-    /** Opens the system dialog that lets this app run in the background without battery limits. */
+    /**
+     * Opens this app's system settings, where Battery can be set to Unrestricted. Play only allows the direct
+     * exemption dialog for a few kinds of apps, so the app no longer asks for it.
+     */
     private void allowBackground() {
         if (batteryExempt()) {
             snack(getString(R.string.battery_already));
             return;
         }
         try {
-            startActivity(new Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS,
-                    Uri.parse("package:" + getPackageName())));
+            startActivity(new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:" + getPackageName())));
         } catch (ActivityNotFoundException e) {
             try {
                 startActivity(new Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS));

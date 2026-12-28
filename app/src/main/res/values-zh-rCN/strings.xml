@@ -52,8 +52,8 @@
     <string name="step_sheet_button">选择</string>
     <string name="step_sheet_change">更换</string>
     <string name="step_battery_title">允许后台运行</string>
-    <string name="step_battery_text">避免 Android 延后同步。</string>
-    <string name="step_battery_button">允许</string>
+    <string name="step_battery_text">会打开这个 App 的设置。点“电池”，再选“不受限制”，避免 Android 延后同步。</string>
+    <string name="step_battery_button">打开设置</string>
     <string name="step_done">完成</string>
     <string name="step_todo">待完成</string>
     <string name="setup_how">运作方式</string>
@@ -68,7 +68,7 @@
     <string name="battery_exempt">电池优化：已关闭，后台可正常运行</string>
     <string name="battery_optimized">电池优化：打开中，Android 可能延后后台同步</string>
     <string name="battery_already">已经允许后台运行。</string>
-    <string name="battery_settings_missing">这支手机没有电池优化设置页。</string>
+    <string name="battery_settings_missing">这支手机没有这个 App 的电池设置页。</string>
     <string name="standby_bucket">Android 待机分组：%1$s</string>
     <string name="background_samsung_tip">三星手机另外要到“设置 › 电池 › 后台使用限制”，确认本 App 不在“睡眠中的应用程序”或“深度睡眠中的应用程序”，并可加入“永不睡眠的应用程序”。</string>
     <string name="bucket_exempted">不受限制</string>

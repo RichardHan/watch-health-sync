@@ -58,7 +58,7 @@ public final class AiJobs {
     /** Times every enabled job for its next run and cancels the others. Safe to call often. */
     static void schedule(Context context) {
         WorkManager work = WorkManager.getInstance(context);
-        ZonedDateTime now = ZonedDateTime.now(SyncWorker.TAIPEI);
+        ZonedDateTime now = ZonedDateTime.now(SyncWorker.zone());
         for (AiJob job : load(context)) {
             if (!job.enabled) {
                 work.cancelUniqueWork(name(job));
@@ -78,7 +78,7 @@ public final class AiJobs {
             WorkManager.getInstance(context).cancelUniqueWork(name(job));
             return;
         }
-        ZonedDateTime now = ZonedDateTime.now(SyncWorker.TAIPEI);
+        ZonedDateTime now = ZonedDateTime.now(SyncWorker.zone());
         ZonedDateTime due = job.next(now);
         enqueue(context, job, due.toInstant().toEpochMilli(), Duration.between(now, due).toMillis(), policy);
     }
@@ -150,7 +150,7 @@ public final class AiJobs {
             if (job == null || !job.enabled) return Result.success();
             long late = System.currentTimeMillis() - due;
             boolean inWindow = late < AiJob.WINDOW_MINUTES * 60_000L;
-            LocalDate target = AiJob.target(Instant.ofEpochMilli(due).atZone(SyncWorker.TAIPEI).toLocalDate());
+            LocalDate target = AiJob.target(Instant.ofEpochMilli(due).atZone(SyncWorker.zone()).toLocalDate());
             String title = title(context, job, target);
             Text text = Text.of(context);
 

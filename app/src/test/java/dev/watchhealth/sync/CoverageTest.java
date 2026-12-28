@@ -53,7 +53,7 @@ public class CoverageTest {
         var phone = new HealthTables.PhoneInfo(c, Set.of("StepsRecord", "WeightRecord", "FloorsClimbedRecord"), TODAY);
         var rows = HealthTables.schemaRows(phone);
         assertEquals("about", rows.get(0).get(0));
-        assertTrue(rows.get(0).get(4).contains("Asia/Taipei"));
+        assertTrue(rows.get(0).get(4).contains("phone's time zone"));
         int state = HealthTables.SCHEMA_HEADER.indexOf("provided_now");
         int first = HealthTables.SCHEMA_HEADER.indexOf("first_date");
         int source = HealthTables.SCHEMA_HEADER.indexOf("source");

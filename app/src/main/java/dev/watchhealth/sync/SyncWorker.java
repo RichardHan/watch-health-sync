@@ -29,7 +29,8 @@ public final class SyncWorker extends Worker {
     static final String PERIODIC = "watch-real-periodic";
     /** Progress keys the worker publishes and the app reads. */
     static final String STEP = "step", DONE = "done", TOTAL = "total";
-    static final ZoneId TAIPEI = ZoneId.of("Asia/Taipei");
+    /** The phone's time zone. Days and hours in the sheet follow it, and every timestamp carries its offset. */
+    static ZoneId zone() { return ZoneId.systemDefault(); }
     static final String SCOPE = "https://www.googleapis.com/auth/drive.file";
     static SharedPreferences prefs(Context c) { return c.getSharedPreferences("sync", Context.MODE_PRIVATE); }
 
@@ -167,7 +168,7 @@ public final class SyncWorker extends Worker {
                     .authorize(request(false)), 45, TimeUnit.SECONDS);
             if (auth.hasResolution() || auth.getAccessToken() == null)
                 return pause(state, s(R.string.test_auth_required));
-            LocalDate today = LocalDate.now(TAIPEI);
+            LocalDate today = LocalDate.now(zone());
             new Sheets(auth.getAccessToken()).sync(file, Summaries.fixtures(today));
             state.edit().putLong("verified", System.currentTimeMillis())
                     .putString("status", s(R.string.test_verified, today.minusDays(1).toString())).apply();
@@ -236,7 +237,7 @@ public final class SyncWorker extends Worker {
             if (auth.hasResolution() || auth.getAccessToken() == null)
                 return realMessage(state, s(R.string.real_auth_required), Result.failure());
             SheetBook book = new SheetBook(auth.getAccessToken());
-            LocalDate today = LocalDate.now(TAIPEI);
+            LocalDate today = LocalDate.now(zone());
 
             boolean history = WatchHealth.historyGranted(context);
             // A newer layout (Hourly tab, Schema coverage) makes an existing install walk its history once more.
