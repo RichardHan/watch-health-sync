@@ -66,10 +66,14 @@ final class AiClient {
 
     private static String send(String url, String key, String model, String system, String user, Partial partial)
             throws IOException, JSONException {
-        if (key == null || key.trim().isEmpty()) throw new UserMessage(R.string.ai_key_missing);
+        URL target = new URL(url);
+        // Plain http only ever goes to this phone or the local network (checked again here, after
+        // DNS, so a name that resolves to the internet never gets the key in clear text).
+        if ("http".equalsIgnoreCase(target.getProtocol()) && !LocalNetwork.resolvesPrivately(target.getHost()))
+            throw new UserMessage(R.string.local_endpoint_public_http);
         boolean stream = partial != null;
         byte[] body = AiAnalysis.request(model, system, user, stream).toString().getBytes(StandardCharsets.UTF_8);
-        HttpURLConnection connection = (HttpURLConnection) new URL(url).openConnection();
+        HttpURLConnection connection = (HttpURLConnection) target.openConnection();
         try {
             connection.setInstanceFollowRedirects(false);
             connection.setConnectTimeout(20_000);
@@ -77,7 +81,8 @@ final class AiClient {
             connection.setReadTimeout(180_000);
             connection.setRequestMethod("POST");
             connection.setDoOutput(true);
-            connection.setRequestProperty("Authorization", "Bearer " + key.trim());
+            // A self-hosted server may need no key; a cloud service always gets one (checked by the caller).
+            if (key != null && !key.trim().isEmpty()) connection.setRequestProperty("Authorization", "Bearer " + key.trim());
             connection.setRequestProperty("Content-Type", "application/json; charset=utf-8");
             connection.setRequestProperty("Accept", stream ? "text/event-stream, application/json" : "application/json");
             try (OutputStream output = connection.getOutputStream()) {
@@ -86,7 +91,7 @@ final class AiClient {
             int code = connection.getResponseCode();
             if (code / 100 != 2) {
                 String detail = errorDetail(read(connection.getErrorStream()));
-                throw new AiError(code, AiAnalysis.scrub(detail, key.trim()));
+                throw new AiError(code, AiAnalysis.scrub(detail, key == null ? "" : key.trim()));
             }
             String type = connection.getContentType();
             if (stream && type != null && type.toLowerCase(java.util.Locale.ROOT).contains("text/event-stream")) {

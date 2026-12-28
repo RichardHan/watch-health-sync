@@ -42,7 +42,8 @@
     </queries>
     <application android:label="${watchAppLabel}" android:allowBackup="false"
         android:icon="@mipmap/ic_launcher" android:roundIcon="@mipmap/ic_launcher_round"
-        android:supportsRtl="true" android:theme="@style/Theme.WatchHealth">
+        android:supportsRtl="true" android:theme="@style/Theme.WatchHealth"
+        android:networkSecurityConfig="@xml/network_security_config">
         <activity android:name=".HealthPrivacyActivity" android:exported="true">
             <intent-filter>
                 <action android:name="androidx.health.ACTION_SHOW_PERMISSIONS_RATIONALE"/>

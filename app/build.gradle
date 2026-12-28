@@ -45,6 +45,9 @@ dependencies {
     implementation 'androidx.activity:activity:1.10.1'
     implementation 'androidx.appcompat:appcompat:1.7.1'
     implementation 'com.google.android.material:material:1.13.0'
+    // The phone's built-in model (Gemini Nano via AICore) for on-device AI analysis.
+    implementation 'com.google.mlkit:genai-prompt:1.0.0-beta5'
+    implementation 'org.jetbrains.kotlinx:kotlinx-coroutines-android:1.11.0'
     implementation 'androidx.work:work-runtime:2.12.0'
     implementation 'com.google.android.gms:play-services-auth:22.0.0'
     testImplementation 'com.squareup.okhttp3:mockwebserver:4.12.0'
