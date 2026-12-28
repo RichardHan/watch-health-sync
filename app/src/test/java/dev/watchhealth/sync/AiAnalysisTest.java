@@ -134,7 +134,7 @@ public class AiAnalysisTest {
             assertTrue(error.detail, error.detail.contains("Incorrect API key"));
             assertFalse(error.getMessage(), error.getMessage().contains("sk-secret-9999"));
             String shown = error.explain(new FakeText());
-            assertTrue(shown, shown.contains(FakeText.of(R.string.ai_hint_key)));
+            assertTrue(shown, shown.contains(FakeText.str(R.string.ai_hint_key)));
             assertFalse(shown, shown.contains("sk-secret-9999"));
         } finally {
             server.shutdown();

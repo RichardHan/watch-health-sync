@@ -14,10 +14,10 @@ public class SyncIntervalTest {
 
     @Test public void labelsAndRunsPerDay() {
         Text t = new FakeText();
-        assertEquals(FakeText.plural(R.plurals.every_minutes, 15, 15), SyncInterval.label(t, 15));
-        assertEquals(FakeText.plural(R.plurals.every_minutes, 30, 30), SyncInterval.label(t, 30));
-        assertEquals(FakeText.plural(R.plurals.every_hours, 1, 1), SyncInterval.label(t, 60));
-        assertEquals(FakeText.plural(R.plurals.every_hours, 6, 6), SyncInterval.label(t, 360));
+        assertEquals(FakeText.pl(R.plurals.every_minutes, 15, 15), SyncInterval.label(t, 15));
+        assertEquals(FakeText.pl(R.plurals.every_minutes, 30, 30), SyncInterval.label(t, 30));
+        assertEquals(FakeText.pl(R.plurals.every_hours, 1, 1), SyncInterval.label(t, 60));
+        assertEquals(FakeText.pl(R.plurals.every_hours, 6, 6), SyncInterval.label(t, 360));
         assertEquals(96, SyncInterval.perDay(15));
         assertEquals(24, SyncInterval.perDay(60));
         assertEquals(4, SyncInterval.perDay(360));
