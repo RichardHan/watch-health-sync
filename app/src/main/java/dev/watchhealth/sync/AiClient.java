@@ -21,39 +21,54 @@ import java.util.Scanner;
 final class AiClient {
     private AiClient() {}
 
-    /** Error from the model server, with a message that is safe to show. */
+    /** Error from the model server. {@code detail} is the server's own words, with the key removed. */
     static final class AiError extends IOException {
         final int status;
-        AiError(int status, String message) { super(message); this.status = status; }
+        final String detail;
+        AiError(int status, String detail) {
+            super("HTTP " + status + (detail.isEmpty() ? "" : ": " + detail));
+            this.status = status;
+            this.detail = detail;
+        }
+
+        /** The error in the phone's language, with a hint about what to check. */
+        String explain(Text text) {
+            String line = detail.isEmpty() ? text.get(R.string.ai_http, status) : text.get(R.string.ai_http_detail, status, detail);
+            int hint = status == 401 || status == 403 ? R.string.ai_hint_key : status == 404 ? R.string.ai_hint_not_found
+                    : status == 429 ? R.string.ai_hint_quota : status / 100 == 3 ? R.string.ai_hint_redirect : 0;
+            return hint == 0 ? line : line + " " + text.get(hint);
+        }
     }
 
     /** Receives the whole answer so far each time a new piece arrives. Called on the network thread. */
     interface Partial { void text(String soFar); }
 
     /** Sends the prompt and returns the answer. {@code url} is the full chat-completions URL. */
-    static String chat(String url, String key, String model, String user) throws IOException, JSONException {
-        return send(url, key, model, user, null);
+    static String chat(String url, String key, String model, String system, String user) throws IOException, JSONException {
+        return send(url, key, model, system, user, null);
     }
 
     /**
-     * Like {@link #chat(String, String, String, String)}, but asks for a streamed answer and reports
+     * Like {@link #chat(String, String, String, String, String)}, but asks for a streamed answer and reports
      * it as it arrives. A server that ignores streaming just answers at the end; one that refuses
      * it (HTTP 400 or 422) is asked again without streaming.
      */
-    static String chat(String url, String key, String model, String user, Partial partial) throws IOException, JSONException {
-        if (partial == null) return send(url, key, model, user, null);
+    static String chat(String url, String key, String model, String system, String user, Partial partial)
+            throws IOException, JSONException {
+        if (partial == null) return send(url, key, model, system, user, null);
         try {
-            return send(url, key, model, user, partial);
+            return send(url, key, model, system, user, partial);
         } catch (AiError e) {
             if (e.status != 400 && e.status != 422) throw e;
-            return send(url, key, model, user, null);
+            return send(url, key, model, system, user, null);
         }
     }
 
-    private static String send(String url, String key, String model, String user, Partial partial) throws IOException, JSONException {
-        if (key == null || key.trim().isEmpty()) throw new IllegalArgumentException("請先填 API key");
+    private static String send(String url, String key, String model, String system, String user, Partial partial)
+            throws IOException, JSONException {
+        if (key == null || key.trim().isEmpty()) throw new UserMessage(R.string.ai_key_missing);
         boolean stream = partial != null;
-        byte[] body = AiAnalysis.request(model, user, stream).toString().getBytes(StandardCharsets.UTF_8);
+        byte[] body = AiAnalysis.request(model, system, user, stream).toString().getBytes(StandardCharsets.UTF_8);
         HttpURLConnection connection = (HttpURLConnection) new URL(url).openConnection();
         try {
             connection.setInstanceFollowRedirects(false);
@@ -71,15 +86,14 @@ final class AiClient {
             int code = connection.getResponseCode();
             if (code / 100 != 2) {
                 String detail = errorDetail(read(connection.getErrorStream()));
-                throw new AiError(code, AiAnalysis.scrub("模型伺服器回傳 HTTP " + code
-                        + (detail.isEmpty() ? "" : "：" + detail) + hint(code), key.trim()));
+                throw new AiError(code, AiAnalysis.scrub(detail, key.trim()));
             }
             String type = connection.getContentType();
             if (stream && type != null && type.toLowerCase(java.util.Locale.ROOT).contains("text/event-stream")) {
                 return events(new BufferedReader(new InputStreamReader(connection.getInputStream(), StandardCharsets.UTF_8)), partial);
             }
             String text = read(connection.getInputStream());
-            if (text.isEmpty()) throw new IOException("模型伺服器回傳空白");
+            if (text.isEmpty()) throw new UserMessage(R.string.ai_empty_response);
             if (text.trim().startsWith("data:")) {
                 // Streamed answer sent with another content type.
                 return events(new BufferedReader(new java.io.StringReader(text)), partial);
@@ -88,7 +102,7 @@ final class AiClient {
             try {
                 json = new JSONObject(text);
             } catch (JSONException e) {
-                throw new IOException("回應不是 JSON，endpoint 可能不是 OpenAI 相容的 chat/completions");
+                throw new UserMessage(R.string.ai_not_json);
             }
             return AiAnalysis.content(json);
         } finally {
@@ -110,16 +124,8 @@ final class AiClient {
             }
         }
         String text = answer.toString().trim();
-        if (text.isEmpty()) throw new IOException("模型沒有回傳文字");
+        if (text.isEmpty()) throw new UserMessage(R.string.ai_empty_answer);
         return text;
-    }
-
-    private static String hint(int code) {
-        if (code == 401 || code == 403) return "（請檢查 API key）";
-        if (code == 404) return "（請檢查 endpoint 和 model 名稱）";
-        if (code == 429) return "（額度用完或太頻繁，稍後再試）";
-        if (code / 100 == 3) return "（endpoint 被轉址，請填最終的網址）";
-        return "";
     }
 
     private static String errorDetail(String text) {

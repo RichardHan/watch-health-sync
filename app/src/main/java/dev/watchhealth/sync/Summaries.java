@@ -28,12 +28,12 @@ final class Summaries {
     static Map<Integer, List<String>> changes(List<List<String>> existing, List<List<String>> desired) {
         Map<Integer, List<String>> updates = new LinkedHashMap<>();
         if (existing.isEmpty()) updates.put(1, HEADER);
-        else if (!HEADER.equals(existing.get(0))) throw new IllegalStateException("Unexpected sheet header");
+        else if (!HEADER.equals(existing.get(0))) throw new UserMessage(R.string.sheet_bad_header);
         Map<String, Integer> byKey = new HashMap<>();
         for (int i = 1; i < existing.size(); i++) {
             List<String> row = existing.get(i);
             if (row.isEmpty()) continue;
-            if (byKey.put(row.get(0), i) != null) throw new IllegalStateException("Duplicate sheet keys");
+            if (byKey.put(row.get(0), i) != null) throw new UserMessage(R.string.sheet_duplicate_keys);
         }
         int nextRow = Math.max(existing.size(), 1) + 1;
         for (List<String> row : desired) {

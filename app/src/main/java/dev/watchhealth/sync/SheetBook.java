@@ -108,16 +108,16 @@ final class SheetBook {
     }
 
     /** Receives a short line before each step of a sheet sync, for the app's progress display. */
-    interface Progress { void step(String text); }
+    interface Progress { void step(int id); }
 
-    void sync(String file, List<Tab> tabs) throws IOException, JSONException { sync(file, tabs, text -> {}); }
+    void sync(String file, List<Tab> tabs) throws IOException, JSONException { sync(file, tabs, id -> {}); }
 
     void sync(String file, List<Tab> tabs, Progress progress) throws IOException, JSONException {
-        progress.step("試算表：確認是你自己的私人表單…");
+        progress.step(R.string.step_sheet_check);
         String id = URLEncoder.encode(file, "UTF-8");
         JSONObject info = request(files + "/" + id + "?fields=ownedByMe,shared,trashed", null);
         if (!info.optBoolean("ownedByMe") || info.optBoolean("shared", true) || info.optBoolean("trashed"))
-            throw new IllegalStateException("Choose an owner-only private sheet");
+            throw new UserMessage(R.string.sheet_owner_only);
         String book = spreadsheets + "/" + id;
 
         // sheetId, rowCount, columnCount per tab title
@@ -148,7 +148,7 @@ final class SheetBook {
             }
         }
 
-        progress.step("試算表：讀取現有的 Daily、Hourly 資料…");
+        progress.step(R.string.step_sheet_read);
         List<List<List<String>>> current = read(book, tabs);
         List<Map<Integer, List<String>>> changes = new ArrayList<>();
         JSONArray grow = new JSONArray();
@@ -169,11 +169,11 @@ final class SheetBook {
             coalesce(tab, diff, data);
         }
         if (data.length() == 0) return;
-        progress.step("試算表：寫入有變動的列…");
+        progress.step(R.string.step_sheet_write);
         if (grow.length() > 0) request(book + ":batchUpdate", new JSONObject().put("requests", grow));
         request(book + "/values:batchUpdate", new JSONObject().put("valueInputOption", "RAW").put("data", data));
 
-        progress.step("試算表：讀回來確認寫對了…");
+        progress.step(R.string.step_sheet_verify);
         List<List<List<String>>> after = read(book, tabs);
         for (int t = 0; t < tabs.size(); t++) {
             Tab tab = tabs.get(t);
@@ -211,7 +211,7 @@ final class SheetBook {
         String last = column(Math.max(HealthTables.dailyHeader().size() + 20, 70));
         List<List<List<String>>> parts = batchGet(book, List.of("'" + name + "'!A1:" + last + "1", "'" + name + "'!A:A"));
         List<List<String>> result = new ArrayList<>();
-        if (parts.get(0).isEmpty()) throw new IllegalStateException("試算表裡沒有 Daily 分頁，請先同步一次");
+        if (parts.get(0).isEmpty()) throw new UserMessage(R.string.sheet_no_daily);
         result.add(parts.get(0).get(0));
         List<List<String>> keys = parts.get(1);
         String start = from.toString(), end = to.toString();

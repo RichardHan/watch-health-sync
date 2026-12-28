@@ -1,0 +1,581 @@
+<?xml version="1.0" encoding="utf-8"?>
+<androidx.core.widget.NestedScrollView xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    xmlns:tools="http://schemas.android.com/tools"
+    android:id="@+id/scroll"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="?android:attr/colorBackground"
+    android:clipToPadding="false">
+
+    <LinearLayout
+        android:id="@+id/content"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="vertical"
+        android:paddingStart="16dp"
+        android:paddingEnd="16dp"
+        android:paddingBottom="24dp">
+
+        <!-- Header -->
+        <TextView
+            android:id="@+id/app_title"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="20dp"
+            android:paddingStart="4dp"
+            android:paddingEnd="4dp"
+            android:textAppearance="@style/TextAppearance.Material3.HeadlineMedium"
+            android:textColor="?attr/colorOnBackground"
+            android:accessibilityHeading="true"
+            tools:text="Watch Health" />
+
+        <TextView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="4dp"
+            android:layout_marginBottom="16dp"
+            android:paddingStart="4dp"
+            android:paddingEnd="4dp"
+            android:text="@string/main_tagline"
+            android:textAppearance="@style/TextAppearance.Material3.BodyMedium"
+            android:textColor="?attr/colorOnSurfaceVariant" />
+
+        <!-- Sync status -->
+        <com.google.android.material.card.MaterialCardView
+            style="@style/Widget.WatchHealth.Card.Spaced"
+            app:cardBackgroundColor="?attr/colorPrimaryContainer">
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="vertical">
+
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:gravity="center_vertical"
+                    android:orientation="horizontal">
+
+                    <ImageView
+                        style="@style/Widget.WatchHealth.CardIcon"
+                        android:backgroundTint="?attr/colorPrimary"
+                        android:src="@drawable/ic_sync"
+                        android:tint="?attr/colorOnPrimary" />
+
+                    <TextView
+                        style="@style/Widget.WatchHealth.CardTitle"
+                        android:text="@string/sync_title"
+                        android:textColor="?attr/colorOnPrimaryContainer" />
+
+                    <TextView
+                        android:id="@+id/sync_chip"
+                        style="@style/Widget.WatchHealth.Chip"
+                        tools:text="On" />
+                </LinearLayout>
+
+                <TextView
+                    android:id="@+id/sync_headline"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="16dp"
+                    android:textAppearance="@style/TextAppearance.Material3.TitleLarge"
+                    android:textColor="?attr/colorOnPrimaryContainer"
+                    tools:text="Last synced 3 minutes ago" />
+
+                <TextView
+                    android:id="@+id/real_step"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="8dp"
+                    android:textAppearance="@style/TextAppearance.Material3.LabelLarge"
+                    android:textColor="?attr/colorOnPrimaryContainer"
+                    android:visibility="gone" />
+
+                <com.google.android.material.progressindicator.LinearProgressIndicator
+                    android:id="@+id/real_progress"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="8dp"
+                    android:indeterminate="true"
+                    android:visibility="gone"
+                    app:trackCornerRadius="4dp" />
+
+                <TextView
+                    android:id="@+id/real_status"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="8dp"
+                    android:textAppearance="@style/TextAppearance.Material3.BodyMedium"
+                    android:textColor="?attr/colorOnPrimaryContainer"
+                    android:textIsSelectable="true" />
+
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="12dp"
+                    android:orientation="horizontal">
+
+                    <com.google.android.material.button.MaterialButton
+                        android:id="@+id/real_run"
+                        style="@style/Widget.Material3.Button"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:text="@string/sync_now"
+                        app:icon="@drawable/ic_sync" />
+
+                    <com.google.android.material.button.MaterialButton
+                        android:id="@+id/real_stop"
+                        style="@style/Widget.Material3.Button.TextButton"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginStart="8dp"
+                        android:text="@string/sync_stop"
+                        android:textColor="?attr/colorOnPrimaryContainer" />
+                </LinearLayout>
+            </LinearLayout>
+        </com.google.android.material.card.MaterialCardView>
+
+        <!-- Last three days, read on the phone -->
+        <com.google.android.material.card.MaterialCardView style="@style/Widget.WatchHealth.Card.Spaced">
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="vertical">
+
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:gravity="center_vertical"
+                    android:orientation="horizontal">
+
+                    <ImageView
+                        style="@style/Widget.WatchHealth.CardIcon"
+                        android:src="@drawable/ic_heart" />
+
+                    <TextView
+                        style="@style/Widget.WatchHealth.CardTitle"
+                        android:text="@string/preview_title" />
+                </LinearLayout>
+
+                <LinearLayout
+                    android:id="@+id/preview_table"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="12dp"
+                    android:orientation="vertical"
+                    android:visibility="gone" />
+
+                <TextView
+                    android:id="@+id/preview_status"
+                    style="@style/Widget.WatchHealth.Body"
+                    android:text="@string/preview_hint" />
+
+                <com.google.android.material.button.MaterialButton
+                    android:id="@+id/preview_button"
+                    style="@style/Widget.Material3.Button.TonalButton"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="8dp"
+                    android:text="@string/preview_button" />
+            </LinearLayout>
+        </com.google.android.material.card.MaterialCardView>
+
+        <!-- AI analysis -->
+        <com.google.android.material.card.MaterialCardView
+            android:id="@+id/ai_card"
+            style="@style/Widget.WatchHealth.Card.Spaced"
+            android:clickable="true"
+            android:focusable="true">
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="vertical">
+
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:gravity="center_vertical"
+                    android:orientation="horizontal">
+
+                    <ImageView
+                        style="@style/Widget.WatchHealth.CardIcon"
+                        android:backgroundTint="?attr/colorTertiaryContainer"
+                        android:src="@drawable/ic_sparkle"
+                        android:tint="?attr/colorOnTertiaryContainer" />
+
+                    <TextView
+                        style="@style/Widget.WatchHealth.CardTitle"
+                        android:text="@string/ai_title" />
+                </LinearLayout>
+
+                <TextView
+                    style="@style/Widget.WatchHealth.Body"
+                    android:text="@string/ai_card_text" />
+
+                <com.google.android.material.button.MaterialButton
+                    android:id="@+id/ai_open"
+                    style="@style/Widget.Material3.Button.TonalButton"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="8dp"
+                    android:text="@string/ai_open"
+                    app:icon="@drawable/ic_sparkle" />
+            </LinearLayout>
+        </com.google.android.material.card.MaterialCardView>
+
+        <!-- Setup steps -->
+        <com.google.android.material.card.MaterialCardView style="@style/Widget.WatchHealth.Card.Spaced">
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="vertical">
+
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:gravity="center_vertical"
+                    android:orientation="horizontal">
+
+                    <ImageView
+                        style="@style/Widget.WatchHealth.CardIcon"
+                        android:src="@drawable/ic_list" />
+
+                    <TextView
+                        style="@style/Widget.WatchHealth.CardTitle"
+                        android:text="@string/setup_title" />
+                </LinearLayout>
+
+                <include
+                    android:id="@+id/step_health"
+                    layout="@layout/item_setup_step" />
+
+                <include
+                    android:id="@+id/step_sheet"
+                    layout="@layout/item_setup_step" />
+
+                <include
+                    android:id="@+id/step_battery"
+                    layout="@layout/item_setup_step" />
+
+                <com.google.android.material.button.MaterialButton
+                    android:id="@+id/setup_more"
+                    style="@style/Widget.Material3.Button.TextButton"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="4dp"
+                    android:text="@string/setup_how"
+                    app:icon="@drawable/ic_expand"
+                    app:iconGravity="end" />
+
+                <TextView
+                    android:id="@+id/setup_detail"
+                    style="@style/Widget.WatchHealth.Body"
+                    android:text="@string/setup_detail"
+                    android:visibility="gone" />
+            </LinearLayout>
+        </com.google.android.material.card.MaterialCardView>
+
+        <!-- Background sync -->
+        <com.google.android.material.card.MaterialCardView style="@style/Widget.WatchHealth.Card.Spaced">
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="vertical">
+
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:gravity="center_vertical"
+                    android:orientation="horizontal">
+
+                    <ImageView
+                        style="@style/Widget.WatchHealth.CardIcon"
+                        android:src="@drawable/ic_battery" />
+
+                    <TextView
+                        style="@style/Widget.WatchHealth.CardTitle"
+                        android:text="@string/background_title" />
+                </LinearLayout>
+
+                <LinearLayout
+                    android:id="@+id/interval_row"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="12dp"
+                    android:background="?attr/selectableItemBackground"
+                    android:clickable="true"
+                    android:focusable="true"
+                    android:gravity="center_vertical"
+                    android:minHeight="48dp"
+                    android:orientation="horizontal">
+
+                    <LinearLayout
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_weight="1"
+                        android:orientation="vertical">
+
+                        <TextView
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:text="@string/interval_title"
+                            android:textAppearance="@style/TextAppearance.Material3.BodyLarge"
+                            android:textColor="?attr/colorOnSurface" />
+
+                        <TextView
+                            android:id="@+id/interval_value"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:textAppearance="@style/TextAppearance.Material3.BodyMedium"
+                            android:textColor="?attr/colorPrimary"
+                            tools:text="Every hour" />
+                    </LinearLayout>
+
+                    <ImageView
+                        android:layout_width="24dp"
+                        android:layout_height="24dp"
+                        android:importantForAccessibility="no"
+                        android:src="@drawable/ic_chevron_right"
+                        app:tint="?attr/colorOnSurfaceVariant" />
+                </LinearLayout>
+
+                <TextView
+                    android:id="@+id/background_status"
+                    style="@style/Widget.WatchHealth.Body" />
+
+                <TextView
+                    android:id="@+id/samsung_tip"
+                    style="@style/Widget.WatchHealth.Small"
+                    android:text="@string/background_samsung_tip"
+                    android:visibility="gone" />
+            </LinearLayout>
+        </com.google.android.material.card.MaterialCardView>
+
+        <!-- Sleep and resting heart-rate alerts -->
+        <com.google.android.material.card.MaterialCardView style="@style/Widget.WatchHealth.Card.Spaced">
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="vertical">
+
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:gravity="center_vertical"
+                    android:orientation="horizontal">
+
+                    <ImageView
+                        style="@style/Widget.WatchHealth.CardIcon"
+                        android:src="@drawable/ic_bell" />
+
+                    <TextView
+                        style="@style/Widget.WatchHealth.CardTitle"
+                        android:text="@string/alerts_title" />
+
+                    <TextView
+                        android:id="@+id/alerts_chip"
+                        style="@style/Widget.WatchHealth.Chip"
+                        tools:text="On" />
+                </LinearLayout>
+
+                <TextView
+                    android:id="@+id/body_status"
+                    style="@style/Widget.WatchHealth.Body"
+                    android:layout_marginTop="12dp"
+                    android:textColor="?attr/colorOnSurface" />
+
+                <TextView
+                    style="@style/Widget.WatchHealth.Small"
+                    android:text="@string/alerts_detail" />
+
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="8dp"
+                    android:orientation="horizontal">
+
+                    <com.google.android.material.button.MaterialButton
+                        android:id="@+id/body_allow"
+                        style="@style/Widget.Material3.Button.TonalButton"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:text="@string/alerts_turn_on"
+                        app:icon="@drawable/ic_bell" />
+
+                    <com.google.android.material.button.MaterialButton
+                        android:id="@+id/body_check"
+                        style="@style/Widget.Material3.Button.TextButton"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginStart="8dp"
+                        android:text="@string/alerts_check_now" />
+                </LinearLayout>
+            </LinearLayout>
+        </com.google.android.material.card.MaterialCardView>
+
+        <!-- Advanced -->
+        <com.google.android.material.card.MaterialCardView style="@style/Widget.WatchHealth.Card.Spaced">
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="vertical">
+
+                <LinearLayout
+                    android:id="@+id/advanced_header"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:background="?attr/selectableItemBackground"
+                    android:clickable="true"
+                    android:focusable="true"
+                    android:gravity="center_vertical"
+                    android:orientation="horizontal">
+
+                    <ImageView
+                        style="@style/Widget.WatchHealth.CardIcon"
+                        android:backgroundTint="?attr/colorSurfaceContainerHighest"
+                        android:src="@drawable/ic_code"
+                        android:tint="?attr/colorOnSurfaceVariant" />
+
+                    <TextView
+                        style="@style/Widget.WatchHealth.CardTitle"
+                        android:text="@string/advanced_title" />
+
+                    <ImageView
+                        android:id="@+id/advanced_arrow"
+                        android:layout_width="24dp"
+                        android:layout_height="24dp"
+                        android:importantForAccessibility="no"
+                        android:src="@drawable/ic_expand"
+                        app:tint="?attr/colorOnSurfaceVariant" />
+                </LinearLayout>
+
+                <LinearLayout
+                    android:id="@+id/advanced_body"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:orientation="vertical"
+                    android:visibility="gone">
+
+                    <TextView
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="16dp"
+                        android:text="@string/inventory_title"
+                        android:textAppearance="@style/TextAppearance.Material3.TitleSmall"
+                        android:textColor="?attr/colorOnSurface" />
+
+                    <TextView
+                        android:id="@+id/inventory_status"
+                        style="@style/Widget.WatchHealth.Body"
+                        android:text="@string/inventory_hint"
+                        android:textIsSelectable="true" />
+
+                    <com.google.android.material.button.MaterialButton
+                        android:id="@+id/inventory_button"
+                        style="@style/Widget.Material3.Button.OutlinedButton"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:text="@string/inventory_button" />
+
+                    <com.google.android.material.divider.MaterialDivider
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="16dp" />
+
+                    <TextView
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="16dp"
+                        android:text="@string/oauth_title"
+                        android:textAppearance="@style/TextAppearance.Material3.TitleSmall"
+                        android:textColor="?attr/colorOnSurface" />
+
+                    <TextView
+                        android:id="@+id/oauth_info"
+                        style="@style/Widget.WatchHealth.Body"
+                        android:fontFamily="monospace"
+                        android:textIsSelectable="true" />
+
+                    <com.google.android.material.button.MaterialButton
+                        android:id="@+id/oauth_copy"
+                        style="@style/Widget.Material3.Button.OutlinedButton"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:text="@string/oauth_copy"
+                        app:icon="@drawable/ic_copy" />
+
+                    <com.google.android.material.divider.MaterialDivider
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="16dp" />
+
+                    <TextView
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="16dp"
+                        android:text="@string/test_title"
+                        android:textAppearance="@style/TextAppearance.Material3.TitleSmall"
+                        android:textColor="?attr/colorOnSurface" />
+
+                    <TextView
+                        style="@style/Widget.WatchHealth.Body"
+                        android:text="@string/test_detail" />
+
+                    <TextView
+                        android:id="@+id/test_status"
+                        style="@style/Widget.WatchHealth.Body"
+                        android:textColor="?attr/colorOnSurface" />
+
+                    <com.google.android.material.button.MaterialButton
+                        android:id="@+id/test_select"
+                        style="@style/Widget.Material3.Button.OutlinedButton"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:text="@string/test_choose" />
+
+                    <LinearLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:orientation="horizontal">
+
+                        <com.google.android.material.button.MaterialButton
+                            android:id="@+id/test_run"
+                            style="@style/Widget.Material3.Button.TextButton"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:text="@string/test_sync_now" />
+
+                        <com.google.android.material.button.MaterialButton
+                            android:id="@+id/test_delayed"
+                            style="@style/Widget.Material3.Button.TextButton"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:text="@string/test_in_a_minute" />
+                    </LinearLayout>
+
+                    <TextView
+                        android:id="@+id/test_samples"
+                        style="@style/Widget.WatchHealth.Small" />
+                </LinearLayout>
+            </LinearLayout>
+        </com.google.android.material.card.MaterialCardView>
+
+        <TextView
+            android:id="@+id/privacy_link"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:background="?attr/selectableItemBackground"
+            android:gravity="center"
+            android:minHeight="48dp"
+            android:text="@string/privacy_link"
+            android:textAppearance="@style/TextAppearance.Material3.LabelLarge"
+            android:textColor="?attr/colorPrimary" />
+    </LinearLayout>
+</androidx.core.widget.NestedScrollView>

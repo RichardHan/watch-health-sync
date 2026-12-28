@@ -14,9 +14,10 @@ final class SyncInterval {
         return DEFAULT;
     }
 
-    /** "15 分鐘", "1 小時", "6 小時". */
-    static String label(int minutes) {
-        return minutes < 60 ? minutes + " 分鐘" : (minutes / 60) + " 小時";
+    /** "every 15 minutes", "every hour", "every 6 hours". */
+    static String label(Text text, int minutes) {
+        return minutes < 60 ? text.plural(R.plurals.every_minutes, minutes, minutes)
+                : text.plural(R.plurals.every_hours, minutes / 60, minutes / 60);
     }
 
     /** How many runs a day the schedule aims for, ignoring Android's deferrals. */

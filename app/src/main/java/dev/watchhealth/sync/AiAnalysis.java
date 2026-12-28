@@ -30,15 +30,41 @@ final class AiAnalysis {
     /** Daily rows read from the sheet: enough for a week plus its 4-week baseline. */
     static final int DAYS_READ = 7 + WEEKLY_BASELINE_DAYS;
 
-    static final String SYSTEM = "你是個人身體狀態分析助理。使用者會給你自己 Galaxy Watch 的每日數據"
-            + "（Samsung Health → Health Connect → Google 試算表），時間都是台北時間。"
-            + "請用繁體中文、台灣用語回答。規則：空白或「無紀錄」代表手錶當天沒有記錄（沒戴、充電或沒同步），不是 0，不要當成 0 計算；"
-            + "missing_data 列出當天缺少的資料種類；睡眠分鐘數算在醒來那天（某天的睡眠是前一晚開始、那天早上醒來的那段睡眠）；"
-            + "提到日期或星期幾時，只能照題目寫的日期和星期，不要自己推算星期，也不要把分析的那天說成前一天；resting_hr_est_bpm 是 app 從睡眠心率估算的靜止心率；"
-            + "和使用者自己的平常值比較，指出明顯的變化和趨勢；只根據給你的數字，不要編造沒有給的數值。"
-            + "這不是醫療診斷，數字明顯異常時建議諮詢醫師。"
-            + "輸出格式：第一行一句話總結；接著分段寫 睡眠、心率、活動與熱量、其他（有資料才寫）、值得注意、可以試試的小調整，每段 1 到 3 點。"
-            + "精簡、手機好讀，不要用表格，不要重複貼出原始數字表。";
+    /**
+     * Instructions for the model. {@code language} is the answer language in English words, for
+     * example "Japanese"; {@code zone} the time zone the dates are in.
+     */
+    static String system(String language, String zone) {
+        return "You are a personal body-status assistant. The user gives you daily numbers from their own smartwatch "
+                + "(watch app -> Health Connect -> their private Google Sheet). Dates are local dates in the " + zone + " time zone. "
+                + "Answer in " + language + ". Rules: a blank value or \"no record\" means the watch recorded nothing that day "
+                + "(not worn, charging or not synced); it is not zero, so never count it as zero. "
+                + "missing_data lists the kinds of data missing that day. Sleep minutes count on the wake date "
+                + "(a day's sleep is the sleep that started the night before and ended that morning). "
+                + "When you mention a date or a weekday, use exactly the dates and weekdays written in the request; "
+                + "never work out a weekday yourself and never call the analysed day the day before. "
+                + "resting_hr_est_bpm is the app's resting heart-rate estimate from heart rate during sleep. "
+                + "Compare with the user's own usual values and point out clear changes and trends. "
+                + "Use only the numbers given and never invent values. This is not a medical diagnosis; "
+                + "when a number is clearly abnormal, suggest seeing a doctor. "
+                + "Output format: the first line is a one-sentence summary; then short sections Sleep, Heart rate, "
+                + "Activity and energy, Other (only when there is data), Worth noting and Small things to try, "
+                + "each with 1 to 3 bullet points, with the section titles written in " + language + ". "
+                + "Keep it short and easy to read on a phone, use no tables and do not repeat the raw numbers table.";
+    }
+
+    /** The answer language for the model, in English words, from the phone's language. */
+    static String language(Locale locale) {
+        String code = locale.getLanguage();
+        if (code.equals("zh")) {
+            String country = locale.getCountry();
+            boolean traditional = "Hant".equals(locale.getScript()) || country.equals("TW") || country.equals("HK") || country.equals("MO");
+            return traditional ? (country.equals("TW") || country.isEmpty() ? "Traditional Chinese as used in Taiwan" : "Traditional Chinese")
+                    : "Simplified Chinese";
+        }
+        String name = locale.getDisplayLanguage(Locale.ENGLISH);
+        return name.isEmpty() ? "English" : name;
+    }
 
     /** Columns that hold measurements (not keys or bookkeeping), in sheet order, with their units. */
     static Map<String, String> measures() {
@@ -60,17 +86,17 @@ final class AiAnalysis {
     static String endpoint(String typed) {
         String value = typed == null ? "" : typed.trim();
         while (value.endsWith("/")) value = value.substring(0, value.length() - 1);
-        if (value.isEmpty()) throw new IllegalArgumentException("請填 endpoint，例如 https://api.openai.com/v1");
+        if (value.isEmpty()) throw new UserMessage(R.string.ai_endpoint_missing);
         URI uri;
         try {
             uri = new URI(value);
         } catch (URISyntaxException e) {
-            throw new IllegalArgumentException("endpoint 不是正確的網址");
+            throw new UserMessage(R.string.ai_endpoint_invalid);
         }
         if (!"https".equalsIgnoreCase(uri.getScheme()) || uri.getHost() == null || uri.getHost().isEmpty())
-            throw new IllegalArgumentException("endpoint 必須是 https:// 開頭的網址（API key 會跟著送出）");
+            throw new UserMessage(R.string.ai_endpoint_https);
         if (uri.getRawQuery() != null || uri.getRawFragment() != null || uri.getRawUserInfo() != null)
-            throw new IllegalArgumentException("endpoint 請不要帶 ? 參數、# 或帳號密碼");
+            throw new UserMessage(R.string.ai_endpoint_extras);
         return value.endsWith("/chat/completions") ? value : value + "/chat/completions";
     }
 
@@ -107,25 +133,25 @@ final class AiAnalysis {
     /** The user message for one day, compared with the 7 days before it. */
     static String dailyPrompt(TreeMap<LocalDate, Map<String, String>> days, LocalDate day) {
         Map<String, String> values = days.get(day);
-        if (!hasMeasures(values))
-            throw new IllegalStateException("試算表 Daily 分頁沒有 " + day + " 的數據，換一天試試，或先同步。");
+        if (!hasMeasures(values)) throw new UserMessage(R.string.ai_no_day_data, day.toString());
         LocalDate from = day.minusDays(DAILY_BASELINE_DAYS);
-        StringBuilder text = new StringBuilder("請分析我 ").append(day).append("（").append(weekday(day))
-                .append("）這一天的身體狀態，並和前 ").append(DAILY_BASELINE_DAYS).append(" 天比較。\n");
-        text.append("比較的前 ").append(DAILY_BASELINE_DAYS).append(" 天是 ").append(from).append("（").append(weekday(from))
-                .append("）到 ").append(day.minusDays(1)).append("（").append(weekday(day.minusDays(1))).append("）。\n");
-        if (!complete(values)) text.append("這一天還沒結束，數字只到目前為止。\n");
-        text.append("\n欄位（單位）：當天｜前 ").append(DAILY_BASELINE_DAYS).append(" 天平均（有資料天數）\n");
+        StringBuilder text = new StringBuilder("Please analyse my day ").append(dated(day))
+                .append(" and compare it with the ").append(DAILY_BASELINE_DAYS).append(" days before.\n");
+        text.append("The ").append(DAILY_BASELINE_DAYS).append(" days compared are ").append(dated(from))
+                .append(" to ").append(dated(day.minusDays(1))).append(".\n");
+        if (!complete(values)) text.append("This day is not over yet; its numbers are only up to now.\n");
+        text.append("\nColumn (unit): that day | average of the ").append(DAILY_BASELINE_DAYS)
+                .append(" days before (days with data)\n");
         for (Map.Entry<String, String> column : measures().entrySet()) {
             String name = column.getKey();
             Double value = number(values.get(name));
             double[] usual = average(days, from, day.minusDays(1), name);
             if (value == null && usual == null) continue;
-            text.append(name).append("（").append(column.getValue()).append("）：")
-                    .append(value == null ? "無紀錄" : format(value)).append("｜")
-                    .append(usual == null ? "—" : format(usual[0]) + "（" + (int) usual[1] + " 天）").append('\n');
+            text.append(name).append(" (").append(column.getValue()).append("): ")
+                    .append(value == null ? "no record" : format(value)).append(" | ")
+                    .append(usual == null ? "-" : format(usual[0]) + " (" + (int) usual[1] + " days)").append('\n');
         }
-        text.append("missing_data：").append(values.getOrDefault(HealthTables.MISSING, "（空白）")).append('\n');
+        text.append("missing_data: ").append(values.getOrDefault(HealthTables.MISSING, "(blank)")).append('\n');
         return text.toString();
     }
 
@@ -135,18 +161,17 @@ final class AiAnalysis {
         List<String> used = new ArrayList<>();
         int withData = 0;
         for (LocalDate d = start; !d.isAfter(end); d = d.plusDays(1)) if (hasMeasures(days.get(d))) withData++;
-        if (withData == 0)
-            throw new IllegalStateException("試算表 Daily 分頁在 " + start + " 到 " + end + " 沒有數據，換一週試試，或先同步。");
+        if (withData == 0) throw new UserMessage(R.string.ai_no_week_data, start.toString(), end.toString());
         for (String name : measures().keySet()) {
             if (average(days, start, end, name) != null) used.add(name);
         }
         LocalDate baseFrom = start.minusDays(WEEKLY_BASELINE_DAYS);
-        StringBuilder text = new StringBuilder("請分析我 ").append(start).append("（").append(weekday(start))
-                .append("）到 ").append(end).append("（").append(weekday(end)).append("）這 7 天的身體狀態，")
-                .append("找出這週的趨勢，並和前 4 週比較。這 7 天有 ").append(withData).append(" 天有數據。\n");
+        StringBuilder text = new StringBuilder("Please analyse my 7 days from ").append(dated(start)).append(" to ")
+                .append(dated(end)).append(", find this week's trends and compare them with the 4 weeks before. ")
+                .append(withData).append(" of these 7 days have data.\n");
         Map<String, String> last = days.get(end);
-        if (last != null && !complete(last)) text.append(end).append(" 還沒結束，那天的數字只到目前為止。\n");
-        text.append("\n每日數據（CSV，空白＝沒有紀錄）：\ndate");
+        if (last != null && !complete(last)) text.append(end).append(" is not over yet; that day's numbers are only up to now.\n");
+        text.append("\nDaily values (CSV, blank = no record):\ndate");
         for (String name : used) text.append(',').append(name);
         text.append(',').append(HealthTables.MISSING).append('\n');
         for (LocalDate d = start; !d.isAfter(end); d = d.plusDays(1)) {
@@ -156,28 +181,35 @@ final class AiAnalysis {
                 Double value = values == null ? null : number(values.get(name));
                 text.append(',').append(value == null ? "" : format(value));
             }
-            text.append(',').append(values == null ? "（試算表沒有這天）"
+            text.append(',').append(values == null ? "(no row in the sheet)"
                     : values.getOrDefault(HealthTables.MISSING, "").replace(',', ';')).append('\n');
         }
         Map<String, String> units = measures();
-        text.append("\n欄位（單位）：本週平均｜前 4 週平均（有資料天數）\n");
+        text.append("\nColumn (unit): this week's average | average of the 4 weeks before (days with data)\n");
         for (String name : used) {
             double[] week = average(days, start, end, name);
             double[] usual = average(days, baseFrom, start.minusDays(1), name);
-            text.append(name).append("（").append(units.get(name)).append("）：").append(format(week[0])).append("｜")
-                    .append(usual == null ? "—" : format(usual[0]) + "（" + (int) usual[1] + " 天）").append('\n');
+            text.append(name).append(" (").append(units.get(name)).append("): ").append(format(week[0])).append(" | ")
+                    .append(usual == null ? "-" : format(usual[0]) + " (" + (int) usual[1] + " days)").append('\n');
         }
         return text.toString();
     }
 
+    /** "2026-12-25 (Friday)": the date with its weekday written out, so the model never has to work it out. */
+    static String dated(LocalDate day) {
+        return day + " (" + day.getDayOfWeek().getDisplayName(java.time.format.TextStyle.FULL, Locale.ENGLISH) + ")";
+    }
+
     /** Body of a chat-completions request. No temperature or token limit, which some models refuse. */
-    static JSONObject request(String model, String user) throws JSONException { return request(model, user, false); }
+    static JSONObject request(String model, String system, String user) throws JSONException {
+        return request(model, system, user, false);
+    }
 
     /** With {@code stream}, asks for the answer as server-sent events, piece by piece. */
-    static JSONObject request(String model, String user, boolean stream) throws JSONException {
-        if (model == null || model.trim().isEmpty()) throw new IllegalArgumentException("請填 model 名稱");
+    static JSONObject request(String model, String system, String user, boolean stream) throws JSONException {
+        if (model == null || model.trim().isEmpty()) throw new UserMessage(R.string.ai_model_missing);
         JSONObject body = new JSONObject().put("model", model.trim()).put("messages", new JSONArray()
-                .put(new JSONObject().put("role", "system").put("content", SYSTEM))
+                .put(new JSONObject().put("role", "system").put("content", system))
                 .put(new JSONObject().put("role", "user").put("content", user)));
         if (stream) body.put("stream", true);
         return body;
@@ -203,7 +235,7 @@ final class AiAnalysis {
         Object error = json.opt("error");
         if (error != null && error != JSONObject.NULL) {
             String message = error instanceof JSONObject object ? object.optString("message", "") : String.valueOf(error);
-            throw new IllegalStateException("模型伺服器在回覆途中回報錯誤" + (message.isEmpty() ? "" : "：" + message));
+            throw new UserMessage(R.string.ai_stream_error, message);
         }
         JSONArray choices = json.optJSONArray("choices");
         if (choices == null || choices.length() == 0) return "";
@@ -235,10 +267,10 @@ final class AiAnalysis {
     /** The answer text from a chat-completions response. */
     static String content(JSONObject response) throws JSONException {
         JSONArray choices = response.optJSONArray("choices");
-        if (choices == null || choices.length() == 0) throw new JSONException("回應裡沒有 choices");
+        if (choices == null || choices.length() == 0) throw new JSONException("no choices in the response");
         JSONObject message = choices.getJSONObject(0).optJSONObject("message");
         String text = text(message == null ? null : message.opt("content")).trim();
-        if (text.isEmpty()) throw new JSONException("模型沒有回傳文字");
+        if (text.isEmpty()) throw new UserMessage(R.string.ai_empty_answer);
         return text;
     }
 
@@ -291,7 +323,8 @@ final class AiAnalysis {
         return text.endsWith(".") ? text.substring(0, text.length() - 1) : text;
     }
 
-    static String weekday(LocalDate day) {
-        return "週" + "一二三四五六日".charAt(day.getDayOfWeek().getValue() - 1);
+    /** Short weekday in the phone's language, for the screen. */
+    static String weekday(LocalDate day, Locale locale) {
+        return day.getDayOfWeek().getDisplayName(java.time.format.TextStyle.SHORT, locale);
     }
 }

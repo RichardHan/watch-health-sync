@@ -43,33 +43,35 @@ final class BackgroundCheck {
         return kept;
     }
 
-    static String ago(long then, long now) {
+    static String ago(Text text, long then, long now) {
         long minutes = Math.max(0, (now - then) / 60_000L);
-        if (minutes < 1) return "剛剛";
-        if (minutes < 60) return minutes + " 分鐘前";
-        long hours = minutes / 60;
-        long rest = minutes % 60;
-        return rest == 0 ? hours + " 小時前" : hours + " 小時 " + rest + " 分鐘前";
+        if (minutes < 1) return text.get(R.string.ago_now);
+        if (minutes < 60) return text.plural(R.plurals.ago_minutes, (int) minutes, (int) minutes);
+        int hours = (int) (minutes / 60);
+        int rest = (int) (minutes % 60);
+        return rest == 0 ? text.plural(R.plurals.ago_hours, hours, hours)
+                : text.get(R.string.ago_hours_minutes, hours, rest);
     }
 
-    /** One line for the app: when the scheduled check last ran and how often in 24 hours. */
-    static String summary(String log, long last, long now, int minutes) {
-        String every = "每 " + SyncInterval.label(minutes);
-        if (last <= 0) return every + "背景排程：還沒跑過";
-        return every + "背景排程：最近一次 " + ago(last, now) + "，過去 24 小時跑了 "
-                + count(log, now) + " 次（" + every + "一次約 " + SyncInterval.perDay(minutes) + " 次）";
+    /** One line for the app: when the scheduled sync last ran and how often in 24 hours. */
+    static String summary(Text text, String log, long last, long now, int minutes) {
+        String every = SyncInterval.label(text, minutes);
+        if (last <= 0) return text.get(R.string.background_never, every);
+        int runs = count(log, now);
+        return text.get(R.string.background_summary, every, ago(text, last, now),
+                text.plural(R.plurals.background_runs, runs, runs), SyncInterval.perDay(minutes));
     }
 
     /** Android standby bucket values from UsageStatsManager, in plain words. */
-    static String bucket(int value) {
+    static String bucket(Text text, int value) {
         switch (value) {
-            case 5: return "不受限制";
-            case 10: return "使用中";
-            case 20: return "常用";
-            case 30: return "偶爾使用，排程可能延後幾小時";
-            case 40: return "很少使用，排程可能一天只跑一次";
-            case 45: return "受限，排程一天最多一次";
-            default: return "未知（" + value + "）";
+            case 5: return text.get(R.string.bucket_exempted);
+            case 10: return text.get(R.string.bucket_active);
+            case 20: return text.get(R.string.bucket_working_set);
+            case 30: return text.get(R.string.bucket_frequent);
+            case 40: return text.get(R.string.bucket_rare);
+            case 45: return text.get(R.string.bucket_restricted);
+            default: return text.get(R.string.bucket_unknown, value);
         }
     }
 }
