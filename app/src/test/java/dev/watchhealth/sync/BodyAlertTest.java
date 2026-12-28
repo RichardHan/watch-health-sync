@@ -56,8 +56,10 @@ public class BodyAlertTest {
         assertFalse(f.high);
         assertEquals(today.minusDays(2), f.runStart);
         assertEquals(420.0, f.median, 0.01);
-        assertTrue(f.title(), f.title().contains("少"));
-        assertTrue(f.text(), f.text().contains("5.0、4.8、5.2"));
+        Text text = new FakeText();
+        assertEquals(FakeText.plural(R.plurals.alert_sleep_short_title, 3, 3), f.title(text));
+        String sep = FakeText.of(R.string.list_separator);
+        assertTrue(f.text(text), f.text(text).contains("5.0" + sep + "4.8" + sep + "5.2"));
 
         String sent = BodyAlert.remember(found);
         assertTrue(BodyAlert.fresh(found, sent).isEmpty());
@@ -114,9 +116,10 @@ public class BodyAlertTest {
         Double[] rhr = new Double[sleep.length];
         var days = BodyAlert.days(HealthTables.dailyHeader(), rows(today, sleep, rhr));
         assertTrue(BodyAlert.check(days, today).isEmpty());
-        String summary = BodyAlert.summary(days, today, List.of());
-        assertTrue(summary, summary.contains("睡眠：還在建立"));
-        assertTrue(summary, summary.contains("靜止心率：還在建立"));
+        String summary = BodyAlert.summary(new FakeText(), days, today, List.of());
+        String building = FakeText.of(R.string.alert_building, BodyAlert.BASELINE_DAYS, BodyAlert.MIN_BASELINE_VALUES);
+        assertEquals(FakeText.of(R.string.alert_summary_line, FakeText.of(R.string.alert_sleep), building) + "\n"
+                + FakeText.of(R.string.alert_summary_line, FakeText.of(R.string.alert_rhr), building), summary);
     }
 
     @Test public void zeroSleepIsTreatedAsNoRecord() {

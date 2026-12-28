@@ -43,7 +43,7 @@ final class BodyAlerts {
             run(context);
         } catch (Exception e) {
             state.edit().putLong("bodyChecked", System.currentTimeMillis())
-                    .putString("bodyStatus", "這次讀不到 Health Connect，下次同步會再檢查。").apply();
+                    .putString("bodyStatus", context.getString(R.string.alert_status_unreadable)).apply();
         }
     }
 
@@ -66,8 +66,9 @@ final class BodyAlerts {
         // Only runs that were really notified are remembered, so turning notifications on later still tells you.
         List<BodyAlert.Finding> keep = new ArrayList<>();
         for (BodyAlert.Finding f : found) if (notified.contains(f.id())) keep.add(f);
-        String status = BodyAlert.summary(days, today, found)
-                + (allowed ? "" : "\n通知還沒開啟，按上面的按鈕開啟後才會跳出提醒。");
+        Text text = Text.of(context);
+        String status = BodyAlert.summary(text, days, today, found)
+                + (allowed ? "" : "\n" + text.get(R.string.alert_status_notifications_off));
         state.edit().putLong("bodyChecked", System.currentTimeMillis()).putString("bodyStatus", status)
                 .putString("bodySent", BodyAlert.remember(keep)).apply();
         return status;
@@ -87,16 +88,16 @@ final class BodyAlerts {
         if (Build.VERSION.SDK_INT >= 33
                 && context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED)
             return;
-        manager.createNotificationChannel(new NotificationChannel(CHANNEL, "睡眠和靜止心率提醒",
+        manager.createNotificationChannel(new NotificationChannel(CHANNEL, context.getString(R.string.alert_channel),
                 NotificationManager.IMPORTANCE_DEFAULT));
         PendingIntent open = PendingIntent.getActivity(context, 0,
                 new Intent(context, MainActivity.class).addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP | Intent.FLAG_ACTIVITY_SINGLE_TOP),
                 PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
         Notification notification = new Notification.Builder(context, CHANNEL)
-                .setSmallIcon(android.R.drawable.ic_dialog_info)
-                .setContentTitle(finding.title())
-                .setContentText(finding.text())
-                .setStyle(new Notification.BigTextStyle().bigText(finding.text()))
+                .setSmallIcon(R.drawable.ic_notification)
+                .setContentTitle(finding.title(Text.of(context)))
+                .setContentText(finding.text(Text.of(context)))
+                .setStyle(new Notification.BigTextStyle().bigText(finding.text(Text.of(context))))
                 .setContentIntent(open)
                 .setAutoCancel(true)
                 .build();

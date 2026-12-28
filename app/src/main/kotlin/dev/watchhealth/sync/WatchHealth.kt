@@ -51,39 +51,39 @@ object WatchHealth {
      * Every type real sync reads. Left out on purpose: reproductive and sexual health, and
      * exercise routes (GPS location).
      */
-    private val types: List<Pair<KClass<out Record>, String>> = listOf(
-        StepsRecord::class to "步數",
-        DistanceRecord::class to "距離",
-        FloorsClimbedRecord::class to "爬樓層",
-        ElevationGainedRecord::class to "爬升高度",
-        ActiveCaloriesBurnedRecord::class to "活動熱量",
-        TotalCaloriesBurnedRecord::class to "總消耗熱量",
-        BasalMetabolicRateRecord::class to "基礎代謝",
-        HeartRateRecord::class to "心率",
-        RestingHeartRateRecord::class to "靜止心率",
-        HeartRateVariabilityRmssdRecord::class to "心率變異 HRV",
-        OxygenSaturationRecord::class to "血氧",
-        RespiratoryRateRecord::class to "呼吸速率",
-        SleepSessionRecord::class to "睡眠（含分期）",
-        ExerciseSessionRecord::class to "運動",
-        SpeedRecord::class to "速度",
-        PowerRecord::class to "功率",
-        StepsCadenceRecord::class to "步頻",
-        CyclingPedalingCadenceRecord::class to "踏頻",
-        WheelchairPushesRecord::class to "輪椅推行",
-        HydrationRecord::class to "飲水",
-        NutritionRecord::class to "飲食營養",
-        WeightRecord::class to "體重",
-        HeightRecord::class to "身高",
-        BodyFatRecord::class to "體脂",
-        LeanBodyMassRecord::class to "除脂體重",
-        BoneMassRecord::class to "骨量",
-        BodyWaterMassRecord::class to "體水分",
-        BloodPressureRecord::class to "血壓",
-        BloodGlucoseRecord::class to "血糖",
-        BodyTemperatureRecord::class to "體溫",
-        BasalBodyTemperatureRecord::class to "基礎體溫",
-        Vo2MaxRecord::class to "最大攝氧量 VO2 max",
+    private val types: List<Pair<KClass<out Record>, Int>> = listOf(
+        StepsRecord::class to R.string.hc_steps,
+        DistanceRecord::class to R.string.hc_distance,
+        FloorsClimbedRecord::class to R.string.hc_floors,
+        ElevationGainedRecord::class to R.string.hc_elevation,
+        ActiveCaloriesBurnedRecord::class to R.string.hc_active_kcal,
+        TotalCaloriesBurnedRecord::class to R.string.hc_total_kcal,
+        BasalMetabolicRateRecord::class to R.string.hc_basal,
+        HeartRateRecord::class to R.string.hc_heart_rate,
+        RestingHeartRateRecord::class to R.string.hc_resting_hr,
+        HeartRateVariabilityRmssdRecord::class to R.string.hc_hrv,
+        OxygenSaturationRecord::class to R.string.hc_spo2,
+        RespiratoryRateRecord::class to R.string.hc_respiratory,
+        SleepSessionRecord::class to R.string.hc_sleep,
+        ExerciseSessionRecord::class to R.string.hc_exercise,
+        SpeedRecord::class to R.string.hc_speed,
+        PowerRecord::class to R.string.hc_power,
+        StepsCadenceRecord::class to R.string.hc_steps_cadence,
+        CyclingPedalingCadenceRecord::class to R.string.hc_cycling_cadence,
+        WheelchairPushesRecord::class to R.string.hc_wheelchair,
+        HydrationRecord::class to R.string.hc_hydration,
+        NutritionRecord::class to R.string.hc_nutrition,
+        WeightRecord::class to R.string.hc_weight,
+        HeightRecord::class to R.string.hc_height,
+        BodyFatRecord::class to R.string.hc_body_fat,
+        LeanBodyMassRecord::class to R.string.hc_lean_mass,
+        BoneMassRecord::class to R.string.hc_bone_mass,
+        BodyWaterMassRecord::class to R.string.hc_body_water,
+        BloodPressureRecord::class to R.string.hc_blood_pressure,
+        BloodGlucoseRecord::class to R.string.hc_glucose,
+        BodyTemperatureRecord::class to R.string.hc_body_temp,
+        BasalBodyTemperatureRecord::class to R.string.hc_basal_temp,
+        Vo2MaxRecord::class to R.string.hc_vo2max,
     )
 
     private fun read(type: KClass<out Record>) = HealthPermission.getReadPermission(type)
@@ -91,9 +91,9 @@ object WatchHealth {
     private fun featureOn(client: HealthConnectClient, feature: Int) =
         client.features.getFeatureStatus(feature) == HealthConnectFeatures.FEATURE_STATUS_AVAILABLE
 
-    private fun typesOn(client: HealthConnectClient): List<Pair<KClass<out Record>, String>> =
+    private fun typesOn(client: HealthConnectClient): List<Pair<KClass<out Record>, Int>> =
         if (featureOn(client, HealthConnectFeatures.FEATURE_SKIN_TEMPERATURE))
-            types + (SkinTemperatureRecord::class to "皮膚溫度") else types
+            types + (SkinTemperatureRecord::class to R.string.hc_skin_temp) else types
 
     /** All reads, background reads, and reads older than 30 days where the phone supports it. */
     private fun everything(context: Context): Set<String> {
@@ -584,13 +584,14 @@ object WatchHealth {
         val now = Instant.now()
         val recent = TimeRangeFilter.between(now.minus(Duration.ofDays(30)), now)
         val all = TimeRangeFilter.between(startOfDay(FLOOR), now)
-        val text = StringBuilder("手機上的 Health Connect 資料（所有 app，只在手機上顯示）\n")
-        text.append(if (HealthPermission.PERMISSION_READ_HEALTH_DATA_HISTORY in granted)
-            "已允許讀取全部過去資料" else "沒有允許讀取過去資料：只能讀第一次允許前 30 天起的資料")
+        val text = StringBuilder(context.getString(R.string.inventory_header)).append("\n")
+        text.append(context.getString(if (HealthPermission.PERMISSION_READ_HEALTH_DATA_HISTORY in granted)
+            R.string.inventory_history_on else R.string.inventory_history_off))
         for ((type, label) in typesOn(client)) {
-            text.append("\n").append(label).append("：")
+            text.append("\n")
             if (read(type) !in granted) {
-                text.append("未允許")
+                text.append(context.getString(R.string.inventory_line, context.getString(label),
+                    context.getString(R.string.inventory_not_allowed)))
                 continue
             }
             try {
@@ -602,12 +603,15 @@ object WatchHealth {
                     token = page.pageToken
                 } while (token != null && count < 20000)
                 val first = client.readRecords(request(type, all, 1)).records.firstOrNull()?.let { startOf(it) }
-                text.append("近 30 天 ").append(count).append(if (token != null) "+ 筆" else " 筆")
-                    .append(" · 最早 ").append(first?.let { day(it).toString() } ?: "無")
+                val shownCount = if (token != null) "$count+" else count.toString()
+                val oldest = first?.let { day(it).toString() } ?: context.getString(R.string.inventory_none)
+                text.append(context.getString(R.string.inventory_line, context.getString(label),
+                    context.getString(R.string.inventory_counts, shownCount, oldest)))
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                text.append("讀取失敗")
+                text.append(context.getString(R.string.inventory_line, context.getString(label),
+                    context.getString(R.string.inventory_failed)))
             }
         }
         text.toString()

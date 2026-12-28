@@ -68,14 +68,18 @@ public class GapsTest {
         Gaps.update(gaps, Gaps.mark(List.of(day("2026-12-10", true, Map.of("sleep_session_min", "300"))), coverage), TODAY);
         assertEquals("2026-12-09=sleep,2026-12-12=sleep", Gaps.serialize(gaps));
         assertEquals(gaps, Gaps.parse(Gaps.serialize(gaps)));
-        assertEquals("最近 30 天缺資料：sleep 2 天（12-09、12-12）。會每 6 小時重抓", Gaps.summary(gaps));
+        Text text = new FakeText();
+        String sep = FakeText.of(R.string.list_separator);
+        String sleep = FakeText.of(R.string.kind_sleep);
+        assertEquals(FakeText.of(R.string.gaps_summary, 30,
+                FakeText.plural(R.plurals.gaps_kind_days, 2, sleep, 2, "12-09" + sep + "12-12")), Gaps.summary(text, gaps));
 
         // Thirty days later the old gaps are no longer retried.
         Gaps.prune(gaps, LocalDate.of(2027, 1, 11));
         assertEquals("2026-12-12=sleep", Gaps.serialize(gaps));
         Gaps.prune(gaps, LocalDate.of(2027, 1, 12));
         assertTrue(gaps.isEmpty());
-        assertEquals("", Gaps.summary(gaps));
+        assertEquals("", Gaps.summary(text, gaps));
     }
 
     @Test public void dueSkipsTheNormalRefreshWindowAndGroupsNeighbours() {
@@ -93,7 +97,11 @@ public class GapsTest {
         TreeMap<LocalDate, String> gaps = new TreeMap<>();
         for (int i = 1; i <= 7; i++) gaps.put(LocalDate.of(2026, 12, i), "sleep");
         gaps.put(LocalDate.of(2026, 12, 3), "sleep;spo2");
-        assertEquals("最近 30 天缺資料：sleep 7 天（12-03、12-04、12-05、12-06、12-07 等）；spo2 1 天（12-03）。會每 6 小時重抓",
-                Gaps.summary(gaps));
+        String sep = FakeText.of(R.string.list_separator);
+        String sleep = FakeText.plural(R.plurals.gaps_kind_days, 7, FakeText.of(R.string.kind_sleep), 7,
+                FakeText.of(R.string.gaps_more, String.join(sep, "12-03", "12-04", "12-05", "12-06", "12-07")));
+        String spo2 = FakeText.plural(R.plurals.gaps_kind_days, 1, FakeText.of(R.string.kind_spo2), 1, "12-03");
+        assertEquals(FakeText.of(R.string.gaps_summary, 30, sleep + FakeText.of(R.string.group_separator) + spo2),
+                Gaps.summary(new FakeText(), gaps));
     }
 }
