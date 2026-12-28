@@ -1,0 +1,41 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Material 3 teal palette (seed #006A6A), light. -->
+    <color name="md_primary">#006A6A</color>
+    <color name="md_on_primary">#FFFFFF</color>
+    <color name="md_primary_container">#9CF1F0</color>
+    <color name="md_on_primary_container">#002020</color>
+    <color name="md_secondary">#4A6363</color>
+    <color name="md_on_secondary">#FFFFFF</color>
+    <color name="md_secondary_container">#CCE8E7</color>
+    <color name="md_on_secondary_container">#051F1F</color>
+    <color name="md_tertiary">#4B607C</color>
+    <color name="md_on_tertiary">#FFFFFF</color>
+    <color name="md_tertiary_container">#D3E4FF</color>
+    <color name="md_on_tertiary_container">#041C35</color>
+    <color name="md_error">#BA1A1A</color>
+    <color name="md_on_error">#FFFFFF</color>
+    <color name="md_error_container">#FFDAD6</color>
+    <color name="md_on_error_container">#410002</color>
+    <color name="md_background">#F4FBFA</color>
+    <color name="md_on_background">#161D1D</color>
+    <color name="md_surface">#F4FBFA</color>
+    <color name="md_on_surface">#161D1D</color>
+    <color name="md_surface_variant">#DAE5E4</color>
+    <color name="md_on_surface_variant">#3F4948</color>
+    <color name="md_outline">#6F7979</color>
+    <color name="md_outline_variant">#BEC9C8</color>
+    <color name="md_surface_container_lowest">#FFFFFF</color>
+    <color name="md_surface_container_low">#EFF5F4</color>
+    <color name="md_surface_container">#E9EFEE</color>
+    <color name="md_surface_container_high">#E3E9E9</color>
+    <color name="md_surface_container_highest">#DDE4E3</color>
+    <color name="md_inverse_surface">#2B3231</color>
+    <color name="md_inverse_on_surface">#ECF2F1</color>
+    <color name="md_inverse_primary">#80D5D4</color>
+    <!-- Status colours for small chips: ok, needs attention. -->
+    <color name="status_ok">#1B6C3A</color>
+    <color name="status_ok_container">#A5F4B4</color>
+    <color name="status_warn">#7A5900</color>
+    <color name="status_warn_container">#FFDEA3</color>
+</resources>

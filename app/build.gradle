@@ -10,7 +10,12 @@ android {
         targetSdk 36
         versionCode 5
         versionName '0.5'
-        manifestPlaceholders = [watchAppLabel: 'Watch Health Sync']
+        manifestPlaceholders = [watchAppLabel: '@string/app_name']
+    }
+    androidResources {
+        // Lists English, Traditional Chinese, Simplified Chinese and Japanese for the
+        // per-app language setting (Android 13+).
+        generateLocaleConfig = true
     }
     signingConfigs {
         // Fixed preview/debug key so every CI build has the same SHA-1 for the
@@ -27,7 +32,7 @@ android {
             signingConfig signingConfigs.previewDebug
             applicationIdSuffix '.preview'
             versionNameSuffix '-preview'
-            manifestPlaceholders = [watchAppLabel: 'Watch Health Preview']
+            manifestPlaceholders = [watchAppLabel: '@string/app_name_preview']
         }
     }
     compileOptions {
@@ -38,6 +43,8 @@ android {
 dependencies {
     implementation 'androidx.health.connect:connect-client:1.1.0'
     implementation 'androidx.activity:activity:1.10.1'
+    implementation 'androidx.appcompat:appcompat:1.7.1'
+    implementation 'com.google.android.material:material:1.13.0'
     implementation 'androidx.work:work-runtime:2.12.0'
     implementation 'com.google.android.gms:play-services-auth:22.0.0'
     testImplementation 'com.squareup.okhttp3:mockwebserver:4.12.0'

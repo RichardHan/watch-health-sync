@@ -150,10 +150,10 @@ final class Gaps {
     }
 
     /**
-     * Short phone status, for example "最近 30 天缺資料：sleep 3 天（12-09、12-10、12-12）。會每 6 小時重抓".
-     * Empty when nothing is missing.
+     * Short phone status, for example "Missing in the last 30 days: sleep 3 days (12-09, 12-10, 12-12).
+     * Read again every 6 hours". Empty when nothing is missing.
      */
-    static String summary(TreeMap<LocalDate, String> gaps) {
+    static String summary(Text text, TreeMap<LocalDate, String> gaps) {
         TreeMap<String, List<String>> byKind = new TreeMap<>();
         for (Map.Entry<LocalDate, String> e : gaps.entrySet()) {
             for (String kind : e.getValue().split(";")) {
@@ -161,18 +161,30 @@ final class Gaps {
             }
         }
         if (byKind.isEmpty()) return "";
-        StringBuilder out = new StringBuilder("最近 ").append(RETRY_DAYS).append(" 天缺資料：");
-        boolean firstKind = true;
+        String separator = text.get(R.string.list_separator);
+        List<String> parts = new ArrayList<>();
         for (Map.Entry<String, List<String>> e : byKind.entrySet()) {
-            if (!firstKind) out.append("；");
-            firstKind = false;
             List<String> days = e.getValue();
-            out.append(e.getKey()).append(' ').append(days.size()).append(" 天（");
-            out.append(String.join("、", days.size() > 5 ? days.subList(days.size() - 5, days.size()) : days));
-            if (days.size() > 5) out.append(" 等");
-            out.append("）");
+            String shown = String.join(separator, days.size() > 5 ? days.subList(days.size() - 5, days.size()) : days);
+            if (days.size() > 5) shown = text.get(R.string.gaps_more, shown);
+            parts.add(text.plural(R.plurals.gaps_kind_days, days.size(), kindName(text, e.getKey()), days.size(), shown));
         }
-        return out.append("。會每 6 小時重抓").toString();
+        return text.get(R.string.gaps_summary, RETRY_DAYS, String.join(text.get(R.string.group_separator), parts));
+    }
+
+    /** The kind of watch data named in missing_data, in the phone's language. */
+    static String kindName(Text text, String kind) {
+        switch (kind) {
+            case "steps": return text.get(R.string.kind_steps);
+            case "heart_rate": return text.get(R.string.kind_heart_rate);
+            case "sleep": return text.get(R.string.kind_sleep);
+            case "spo2": return text.get(R.string.kind_spo2);
+            case "resting_hr": return text.get(R.string.kind_resting_hr);
+            case "hrv": return text.get(R.string.kind_hrv);
+            case "respiratory_rate": return text.get(R.string.kind_respiratory_rate);
+            case "skin_temp": return text.get(R.string.kind_skin_temp);
+            default: return kind;
+        }
     }
 
     private Gaps() {}

@@ -41,7 +41,8 @@
         <package android:name="com.google.android.apps.healthdata"/>
     </queries>
     <application android:label="${watchAppLabel}" android:allowBackup="false"
-        android:theme="@android:style/Theme.Material.Light.NoActionBar">
+        android:icon="@mipmap/ic_launcher" android:roundIcon="@mipmap/ic_launcher_round"
+        android:supportsRtl="true" android:theme="@style/Theme.WatchHealth">
         <activity android:name=".HealthPrivacyActivity" android:exported="true">
             <intent-filter>
                 <action android:name="androidx.health.ACTION_SHOW_PERMISSIONS_RATIONALE"/>
@@ -56,7 +57,7 @@
             </intent-filter>
         </activity-alias>
         <activity android:name=".AnalysisActivity" android:exported="false"
-            android:label="AI 身體分析" android:windowSoftInputMode="adjustResize"/>
+            android:label="@string/ai_title" android:windowSoftInputMode="adjustResize"/>
         <activity android:name=".MainActivity" android:exported="true">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN"/>

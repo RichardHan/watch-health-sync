@@ -1,21 +1,27 @@
 package dev.watchhealth.sync;
 
-import android.app.Activity;
 import android.os.Bundle;
-import android.widget.ScrollView;
-import android.widget.TextView;
+import android.view.View;
 
-public final class HealthPrivacyActivity extends Activity {
+import androidx.appcompat.app.AppCompatActivity;
+import androidx.core.graphics.Insets;
+import androidx.core.view.ViewCompat;
+import androidx.core.view.WindowInsetsCompat;
+
+import com.google.android.material.appbar.MaterialToolbar;
+
+/** What the app reads and where it goes. Health Connect also opens this from its permission screens. */
+public final class HealthPrivacyActivity extends AppCompatActivity {
     @Override protected void onCreate(Bundle saved) {
         super.onCreate(saved);
-        ScrollView scroll = new ScrollView(this);
-        TextView policy = new TextView(this);
-        policy.setTextSize(17);
-        policy.setPadding(32, 48, 32, 32);
-        policy.setText("Watch Health Sync · Health permissions\n\n"
-                + "If you explicitly enable real sync, this app reads the Health Connect data types you allow (activity, heart rate, HRV, blood oxygen, respiration, sleep and stages, exercise, nutrition, hydration, body measurements, blood pressure, blood glucose, temperature, VO2 max), including older history if you allow it, and sends daily summaries plus one row per exercise, sleep session and spot measurement to a separate, private Google spreadsheet you own. It does not send raw heart-rate samples, exercise routes, reproductive or sexual health data, recordings, or data to an AI service.\n\n"
-                + "Use only an OAuth project you personally control. Disable real sync in the app or revoke Health Connect permissions in Android settings to stop future reads and exports. Previously exported rows remain in your spreadsheet until you delete them there.");
-        scroll.addView(policy);
-        setContentView(scroll);
+        setContentView(R.layout.activity_privacy);
+        View root = findViewById(R.id.root);
+        ViewCompat.setOnApplyWindowInsetsListener(root, (view, insets) -> {
+            Insets bars = insets.getInsets(WindowInsetsCompat.Type.systemBars() | WindowInsetsCompat.Type.displayCutout());
+            view.setPadding(bars.left, bars.top, bars.right, bars.bottom);
+            return insets;
+        });
+        MaterialToolbar toolbar = findViewById(R.id.toolbar);
+        toolbar.setNavigationOnClickListener(v -> finish());
     }
 }

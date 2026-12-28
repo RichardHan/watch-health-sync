@@ -77,7 +77,7 @@ final class Sheets {
         JSONObject info = request(files + "/" + id
                 + "?fields=ownedByMe,shared,trashed", null);
         if (!info.optBoolean("ownedByMe") || info.optBoolean("shared", true) || info.optBoolean("trashed"))
-            throw new IllegalStateException("Choose an owner-only private sheet");
+            throw new UserMessage(R.string.sheet_owner_only);
         String book = spreadsheets + "/" + id;
         JSONObject metadata = request(book + "?fields=sheets(properties(sheetId,title,gridProperties(rowCount)))", null);
         JSONArray tabs = metadata.getJSONArray("sheets");

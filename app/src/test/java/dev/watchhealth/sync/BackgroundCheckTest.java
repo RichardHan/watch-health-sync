@@ -29,19 +29,23 @@ public class BackgroundCheckTest {
     }
 
     @Test public void summaryReadsPlainly() {
-        assertEquals("每 1 小時背景排程：還沒跑過", BackgroundCheck.summary("", 0, NOW, 60));
+        Text t = new FakeText();
+        String hourly = FakeText.pl(R.plurals.every_hours, 1, 1);
+        assertEquals(FakeText.str(R.string.background_never, hourly), BackgroundCheck.summary(t, "", 0, NOW, 60));
         String log = BackgroundCheck.add(BackgroundCheck.add("", NOW - 95 * MIN), NOW - 20 * MIN);
-        assertEquals("每 15 分鐘背景排程：最近一次 20 分鐘前，過去 24 小時跑了 2 次（每 15 分鐘一次約 96 次）",
-                BackgroundCheck.summary(log, NOW - 20 * MIN, NOW, 15));
-        assertEquals("每 3 小時背景排程：最近一次 20 分鐘前，過去 24 小時跑了 2 次（每 3 小時一次約 8 次）",
-                BackgroundCheck.summary(log, NOW - 20 * MIN, NOW, 180));
-        assertEquals("剛剛", BackgroundCheck.ago(NOW, NOW));
-        assertEquals("1 小時 35 分鐘前", BackgroundCheck.ago(NOW - 95 * MIN, NOW));
-        assertEquals("2 小時前", BackgroundCheck.ago(NOW - 120 * MIN, NOW));
+        assertEquals(FakeText.str(R.string.background_summary, FakeText.pl(R.plurals.every_minutes, 15, 15),
+                        FakeText.pl(R.plurals.ago_minutes, 20, 20), FakeText.pl(R.plurals.background_runs, 2, 2), 96),
+                BackgroundCheck.summary(t, log, NOW - 20 * MIN, NOW, 15));
+        assertEquals(FakeText.str(R.string.background_summary, FakeText.pl(R.plurals.every_hours, 3, 3),
+                        FakeText.pl(R.plurals.ago_minutes, 20, 20), FakeText.pl(R.plurals.background_runs, 2, 2), 8),
+                BackgroundCheck.summary(t, log, NOW - 20 * MIN, NOW, 180));
+        assertEquals(FakeText.str(R.string.ago_now), BackgroundCheck.ago(t, NOW, NOW));
+        assertEquals(FakeText.str(R.string.ago_hours_minutes, 1, 35), BackgroundCheck.ago(t, NOW - 95 * MIN, NOW));
+        assertEquals(FakeText.pl(R.plurals.ago_hours, 2, 2), BackgroundCheck.ago(t, NOW - 120 * MIN, NOW));
     }
 
     @Test public void bucketsHavePlainNames() {
-        assertEquals("很少使用，排程可能一天只跑一次", BackgroundCheck.bucket(40));
-        assertEquals("未知（99）", BackgroundCheck.bucket(99));
+        assertEquals(FakeText.str(R.string.bucket_rare), BackgroundCheck.bucket(new FakeText(), 40));
+        assertEquals(FakeText.str(R.string.bucket_unknown, 99), BackgroundCheck.bucket(new FakeText(), 99));
     }
 }

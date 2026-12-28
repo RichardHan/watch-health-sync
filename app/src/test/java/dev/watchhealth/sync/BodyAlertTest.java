@@ -56,8 +56,10 @@ public class BodyAlertTest {
         assertFalse(f.high);
         assertEquals(today.minusDays(2), f.runStart);
         assertEquals(420.0, f.median, 0.01);
-        assertTrue(f.title(), f.title().contains("少"));
-        assertTrue(f.text(), f.text().contains("5.0、4.8、5.2"));
+        Text text = new FakeText();
+        assertEquals(FakeText.pl(R.plurals.alert_sleep_short_title, 3, 3), f.title(text));
+        String sep = FakeText.str(R.string.list_separator);
+        assertTrue(f.text(text), f.text(text).contains("5.0" + sep + "4.8" + sep + "5.2"));
 
         String sent = BodyAlert.remember(found);
         assertTrue(BodyAlert.fresh(found, sent).isEmpty());
@@ -90,7 +92,9 @@ public class BodyAlertTest {
         assertEquals(1, high.size());
         assertEquals(BodyAlert.Metric.RESTING_HR, high.get(0).metric);
         assertTrue(high.get(0).high);
-        assertTrue(high.get(0).text(), high.get(0).text().contains("61、62、63 bpm"));
+        String sep = FakeText.str(R.string.list_separator);
+        String shown = high.get(0).text(new FakeText());
+        assertTrue(shown, shown.contains("61" + sep + "62" + sep + "63"));
 
         var low = BodyAlert.check(history(new double[]{420, 420, 420}, new double[]{47, 46, 47}), today);
         assertTrue(low.isEmpty());
@@ -114,9 +118,10 @@ public class BodyAlertTest {
         Double[] rhr = new Double[sleep.length];
         var days = BodyAlert.days(HealthTables.dailyHeader(), rows(today, sleep, rhr));
         assertTrue(BodyAlert.check(days, today).isEmpty());
-        String summary = BodyAlert.summary(days, today, List.of());
-        assertTrue(summary, summary.contains("睡眠：還在建立"));
-        assertTrue(summary, summary.contains("靜止心率：還在建立"));
+        String summary = BodyAlert.summary(new FakeText(), days, today, List.of());
+        String building = FakeText.str(R.string.alert_building, BodyAlert.BASELINE_DAYS, BodyAlert.MIN_BASELINE_VALUES);
+        assertEquals(FakeText.str(R.string.alert_summary_line, FakeText.str(R.string.alert_sleep), building) + "\n"
+                + FakeText.str(R.string.alert_summary_line, FakeText.str(R.string.alert_rhr), building), summary);
     }
 
     @Test public void zeroSleepIsTreatedAsNoRecord() {

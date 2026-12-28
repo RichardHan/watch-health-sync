@@ -106,7 +106,7 @@ public final class SyncWorker extends Worker {
     static void stopReal(Context context) {
         SharedPreferences.Editor edit = prefs(context).edit().putBoolean("realEnabled", false).remove("realFile")
                 .remove("realVerified").remove("realLastRun").remove("realRuns").remove("realScheduled")
-                .remove("realStatusAt").remove("realOutcome").putString("realStatus", "Real sync is off");
+                .remove("realStatusAt").remove("realOutcome").putString("realStatus", context.getString(R.string.real_off));
         resetBackfill(edit);
         edit.apply();
         WorkManager work = WorkManager.getInstance(context);
@@ -118,8 +118,8 @@ public final class SyncWorker extends Worker {
     }
 
     static void queue(Context context, int delayMinutes) {
-        prefs(context).edit().putString("status", delayMinutes == 0
-                ? "Queued · waiting for network or scheduler" : "Queued · close the app for the background test").apply();
+        prefs(context).edit().putString("status", context.getString(delayMinutes == 0
+                ? R.string.test_queued : R.string.test_queued_delayed)).apply();
         WorkManager.getInstance(context).enqueueUniqueWork("manual-" + delayMinutes, ExistingWorkPolicy.KEEP,
                 new OneTimeWorkRequest.Builder(SyncWorker.class).setInitialDelay(delayMinutes, TimeUnit.MINUTES)
                         .setConstraints(network()).build());
@@ -129,7 +129,7 @@ public final class SyncWorker extends Worker {
     @NonNull @Override public Result doWork() {
         boolean real = getInputData().getBoolean("real", false);
         if (!LOCK.tryLock()) {
-            if (real) step("等前一次同步做完…");
+            if (real) step(s(R.string.step_wait_previous));
             LOCK.lock();
         }
         try {
@@ -137,7 +137,7 @@ public final class SyncWorker extends Worker {
             Result result = syncReal();
             // Sleep and resting heart-rate alerts read Health Connect on the phone; they never change the sheet.
             if (!isStopped()) {
-                step("檢查睡眠和靜止心率…");
+                step(s(R.string.step_check_alerts));
                 BodyAlerts.afterSync(getApplicationContext(), "manual".equals(getInputData().getString("source")));
             }
             return result;
@@ -152,6 +152,11 @@ public final class SyncWorker extends Worker {
     }
 
     private void step(String text) { step(text, 0, 0); }
+
+    private void step(int id) { step(s(id)); }
+
+    /** A sentence in the phone's language. */
+    private String s(int id, Object... args) { return Text.of(getApplicationContext()).get(id, args); }
     private Result sync() {
         Context context = getApplicationContext();
         SharedPreferences state = prefs(context);
@@ -161,29 +166,29 @@ public final class SyncWorker extends Worker {
             AuthorizationResult auth = Tasks.await(Identity.getAuthorizationClient(context)
                     .authorize(request(false)), 45, TimeUnit.SECONDS);
             if (auth.hasResolution() || auth.getAccessToken() == null)
-                return pause(state, "Google authorization required. Select your sheet again.");
+                return pause(state, s(R.string.test_auth_required));
             LocalDate today = LocalDate.now(TAIPEI);
             new Sheets(auth.getAccessToken()).sync(file, Summaries.fixtures(today));
             state.edit().putLong("verified", System.currentTimeMillis())
-                    .putString("status", "Verified 6 sample rows through " + today.minusDays(1)).apply();
+                    .putString("status", s(R.string.test_verified, today.minusDays(1).toString())).apply();
             return Result.success();
         } catch (Sheets.HttpError e) {
             if (e.status != 408 && e.status != 429 && e.status < 500)
-                return pause(state, "Google returned HTTP " + e.status + ". Check API setup and sheet access, then reconnect.");
+                return pause(state, s(R.string.test_http, e.status));
         } catch (ExecutionException e) {
             if (!(e.getCause() instanceof ApiException api) || api.getStatusCode() != 7)
-                return pause(state, "Google authorization failed. Check your account and Android OAuth registration.");
+                return pause(state, s(R.string.test_auth_failed));
         } catch (IllegalStateException e) {
-            return pause(state, e.getMessage() + ". Fix the sheet and reconnect.");
+            return pause(state, s(R.string.test_sheet_problem, UserMessage.text(Text.of(context), e)));
         } catch (org.json.JSONException e) {
-            return pause(state, "Unexpected Google response. Check the selected sheet and reconnect.");
+            return pause(state, s(R.string.test_unexpected));
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
             return Result.retry();
         } catch (TimeoutException | IOException e) {
             // Always read before the next write, including after a lost HTTP response.
         }
-        state.edit().putString("status", "Connection or verification failed · retry scheduled").apply();
+        state.edit().putString("status", s(R.string.test_retry)).apply();
         return Result.retry();
     }
     private static final long BUDGET_MS = 6 * 60_000L;
@@ -219,17 +224,17 @@ public final class SyncWorker extends Worker {
                     .putString("realRuns", BackgroundCheck.add(state.getString("realRuns", ""), now)).apply();
         }
         if (file.equals(state.getString("file", ""))) {
-            return realMessage(state, "Use a separate private sheet for real health data.", Result.failure());
+            return realMessage(state, s(R.string.real_separate_sheet), Result.failure());
         }
         long started = android.os.SystemClock.elapsedRealtime();
         try {
-            step("檢查 Health Connect 權限…");
+            step(R.string.step_permissions);
             WatchHealth.checkPermission(context);
-            step("取得 Google 授權…");
+            step(R.string.step_google_auth);
             AuthorizationResult auth = Tasks.await(Identity.getAuthorizationClient(context)
                     .authorize(request(false)), 45, TimeUnit.SECONDS);
             if (auth.hasResolution() || auth.getAccessToken() == null)
-                return realMessage(state, "Google authorization required. Select your private health sheet again.", Result.failure());
+                return realMessage(state, s(R.string.real_auth_required), Result.failure());
             SheetBook book = new SheetBook(auth.getAccessToken());
             LocalDate today = LocalDate.now(TAIPEI);
 
@@ -237,10 +242,10 @@ public final class SyncWorker extends Worker {
             // A newer layout (Hourly tab, Schema coverage) makes an existing install walk its history once more.
             if (!state.contains("bfNext") || state.getInt("bfLayout", 1) < LAYOUT
                     || (history && !state.getBoolean("bfHistory", false))) {
-                step("找 Health Connect 最早的一筆資料…");
+                step(R.string.step_find_oldest);
                 LocalDate earliest = WatchHealth.earliestDay(context);
                 if (earliest == null) return realMessage(state,
-                        "Health Connect 裡沒有可讀的資料。請確認 Samsung Health 已允許寫入 Health Connect，並開啟一次 Samsung Health。", Result.success());
+                        s(R.string.real_no_data), Result.success());
                 state.edit().putString("bfStart", earliest.toString()).putString("bfNext", earliest.toString())
                         .putBoolean("bfHistory", history).putInt("bfLayout", LAYOUT).apply();
             }
@@ -265,7 +270,7 @@ public final class SyncWorker extends Worker {
                 if (!stillSelected(state, file)) return Result.success();
                 LocalDate to = cursor.plusDays(30);
                 if (to.isAfter(today)) to = today;
-                step("讀取 Health Connect：" + cursor + (cursor.equals(to) ? "" : " ～ " + to),
+                step(s(R.string.step_read_health, range(cursor, to)),
                         (int) (cursor.toEpochDay() - readFrom.toEpochDay()), readTotal);
                 HealthBatch batch = WatchHealth.collect(context, cursor, to, today);
                 daily.addAll(batch.daily);
@@ -283,7 +288,7 @@ public final class SyncWorker extends Worker {
                         edit.putLong("realVerified", System.currentTimeMillis());
                         if (weekly) edit.putLong("bfWeekly", System.currentTimeMillis());
                     } else {
-                        edit.putString("realStatus", "正在補歷史資料：已寫到 " + cursor.minusDays(1) + "，會自動繼續")
+                        edit.putString("realStatus", s(R.string.real_backfill_partial, cursor.minusDays(1).toString()))
                                 .putLong("realStatusAt", System.currentTimeMillis()).putString("realOutcome", "partial");
                     }
                     edit.apply();
@@ -306,7 +311,7 @@ public final class SyncWorker extends Worker {
             for (LocalDate[] run : Gaps.runs(due)) {
                 if (!stillSelected(state, file)) return Result.success();
                 if (android.os.SystemClock.elapsedRealtime() - started > BUDGET_MS) break;
-                step("重抓缺資料的日子：" + run[0] + (run[0].equals(run[1]) ? "" : " ～ " + run[1]));
+                step(s(R.string.step_reread_gaps, range(run[0], run[1])));
                 HealthBatch batch = WatchHealth.collect(context, run[0], run[1], today);
                 daily.addAll(batch.daily);
                 hourly.addAll(batch.hourly);
@@ -318,21 +323,23 @@ public final class SyncWorker extends Worker {
                 state.edit().putString("coverage", coverage.serialize()).putString("gaps", Gaps.serialize(gaps)).apply();
             }
             Gaps.prune(gaps, today);
-            String missing = Gaps.summary(gaps);
-            return realMessage(state, (backfilling ? "歷史資料補完。" : "") + "Daily 和 Hourly 分頁從 " + first + " 寫到 " + today
-                    + (history ? "" : "（沒有允許讀取過去資料，只到 Health Connect 允許的 30 天）")
-                    + (missing.isEmpty() ? "" : "\n" + missing), Result.success());
+            String missing = Gaps.summary(Text.of(context), gaps);
+            String done = s(R.string.real_done, first.toString(), today.toString());
+            if (backfilling) done = s(R.string.real_backfill_done) + " " + done;
+            if (!history) done += " " + s(R.string.real_no_history);
+            return realMessage(state, done + (missing.isEmpty() ? "" : "\n" + missing), Result.success());
         } catch (Sheets.HttpError error) {
             if (error.status != 408 && error.status != 429 && error.status < 500)
-                return realMessage(state, "Google rejected the request (HTTP " + error.status + "). Check the private sheet and authorization.", Result.failure());
+                return realMessage(state, s(R.string.real_http, error.status), Result.failure());
         } catch (IllegalStateException | SecurityException error) {
-            return realMessage(state, "Review Health Connect permissions and the owner-only private sheet. No further export was attempted."
-                    + (error.getMessage() == null ? "" : " (" + error.getMessage() + ")"), Result.failure());
+            String detail = UserMessage.text(Text.of(context), error);
+            return realMessage(state, s(R.string.real_review_permissions)
+                    + (detail == null ? "" : " (" + detail + ")"), Result.failure());
         } catch (ExecutionException error) {
             if (!(error.getCause() instanceof ApiException api) || api.getStatusCode() != 7)
-                return realMessage(state, "Google authorization failed. Reconnect your private health sheet.", Result.failure());
+                return realMessage(state, s(R.string.real_auth_failed), Result.failure());
         } catch (org.json.JSONException error) {
-            return realMessage(state, "Could not verify Sheets data. Check the selected sheet.", Result.failure());
+            return realMessage(state, s(R.string.real_verify_failed), Result.failure());
         } catch (InterruptedException error) {
             Thread.currentThread().interrupt();
             return Result.retry();
@@ -340,9 +347,9 @@ public final class SyncWorker extends Worker {
             // A retry reads existing Sheet keys before attempting another write.
         } catch (Exception error) {
             // Health Connect read limits or a temporary service error: progress is kept, try again later.
-            return realMessage(state, "Health Connect 暫時無法讀取，稍後自動重試。已寫入的進度會保留。", Result.retry());
+            return realMessage(state, s(R.string.real_health_busy), Result.retry());
         }
-        return realMessage(state, "Real sync waiting for a retry", Result.retry());
+        return realMessage(state, s(R.string.real_retry), Result.retry());
     }
 
     /**
@@ -362,6 +369,8 @@ public final class SyncWorker extends Worker {
         Gaps.update(gaps, marked, today);
         return seen;
     }
+
+    private static String range(LocalDate from, LocalDate to) { return from.equals(to) ? from.toString() : from + " – " + to; }
 
     /** Saves the run's result line with its time and outcome (done, retry or failed) for the app. */
     private Result realMessage(SharedPreferences state, String message, Result result) {

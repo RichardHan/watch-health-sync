@@ -82,23 +82,21 @@ final class BodyAlert {
 
         int days() { return (int) (runEnd.toEpochDay() - runStart.toEpochDay()) + 1; }
 
-        String title() {
-            if (metric == Metric.SLEEP) return "睡眠連續 " + days() + " 天" + (high ? "比平常長很多" : "比平常少很多");
-            return "靜止心率連續 " + days() + " 天比平常高";
+        String title(Text text) {
+            if (metric == Metric.SLEEP)
+                return text.plural(high ? R.plurals.alert_sleep_long_title : R.plurals.alert_sleep_short_title, days(), days());
+            return text.plural(R.plurals.alert_rhr_high_title, days(), days());
         }
 
-        String text() {
-            StringBuilder values = new StringBuilder();
-            for (double v : recent) {
-                if (values.length() > 0) values.append("、");
-                values.append(metric == Metric.SLEEP ? hours(v) : String.format(Locale.ROOT, "%.0f", v));
-            }
+        String text(Text text) {
+            List<String> values = new ArrayList<>();
+            for (double v : recent) values.add(metric == Metric.SLEEP ? hours(v) : String.format(Locale.ROOT, "%.0f", v));
+            String shown = String.join(text.get(R.string.list_separator), values);
             LocalDate from = runEnd.minusDays(RUN_DAYS - 1);
             String range = from.getMonthValue() + "/" + from.getDayOfMonth() + "–" + runEnd.getMonthValue() + "/" + runEnd.getDayOfMonth();
             if (metric == Metric.SLEEP)
-                return range + " 每晚睡 " + values + " 小時，你平常約 " + hours(median) + " 小時（前 " + BASELINE_DAYS + " 天中位數）。";
-            return range + " 睡眠中估計的靜止心率 " + values + " bpm，你平常約 "
-                    + String.format(Locale.ROOT, "%.0f", median) + " bpm（前 " + BASELINE_DAYS + " 天中位數）。";
+                return text.get(R.string.alert_sleep_text, range, shown, hours(median), BASELINE_DAYS);
+            return text.get(R.string.alert_rhr_text, range, shown, String.format(Locale.ROOT, "%.0f", median), BASELINE_DAYS);
         }
 
         private static String hours(double minutes) { return String.format(Locale.ROOT, "%.1f", minutes / 60.0); }
@@ -207,30 +205,26 @@ final class BodyAlert {
     }
 
     /** One line for the app screen. */
-    static String summary(TreeMap<LocalDate, Day> days, LocalDate today, List<Finding> findings) {
+    static String summary(Text text, TreeMap<LocalDate, Day> days, LocalDate today, List<Finding> findings) {
+        List<String> lines = new ArrayList<>();
         if (!findings.isEmpty()) {
-            StringBuilder s = new StringBuilder();
-            for (Finding f : findings) {
-                if (s.length() > 0) s.append("\n");
-                s.append(f.title()).append("：").append(f.text());
-            }
-            return s.toString();
+            for (Finding f : findings) lines.add(text.get(R.string.alert_summary_finding, f.title(text), f.text(text)));
+            return String.join("\n", lines);
         }
-        StringBuilder s = new StringBuilder();
         for (Metric metric : Metric.values()) {
-            if (s.length() > 0) s.append("\n");
-            s.append(metric == Metric.SLEEP ? "睡眠：" : "靜止心率：");
+            String name = text.get(metric == Metric.SLEEP ? R.string.alert_sleep : R.string.alert_rhr);
             Range usual = usual(days, today.minusDays(RUN_DAYS - 1), metric);
+            String state;
             if (usual == null) {
-                s.append("還在建立你的平常範圍（前 ").append(BASELINE_DAYS).append(" 天要有 ")
-                        .append(MIN_BASELINE_VALUES).append(" 天以上有資料）");
+                state = text.get(R.string.alert_building, BASELINE_DAYS, MIN_BASELINE_VALUES);
+            } else if (metric == Metric.SLEEP) {
+                state = text.get(R.string.alert_usual_sleep, String.format(Locale.ROOT, "%.1f", usual.median / 60.0));
             } else {
-                s.append("在平常範圍，你平常約 ").append(metric == Metric.SLEEP
-                        ? String.format(Locale.ROOT, "%.1f 小時", usual.median / 60.0)
-                        : String.format(Locale.ROOT, "%.0f bpm", usual.median));
+                state = text.get(R.string.alert_usual_rhr, String.format(Locale.ROOT, "%.0f", usual.median));
             }
+            lines.add(text.get(R.string.alert_summary_line, name, state));
         }
-        return s.toString();
+        return String.join("\n", lines);
     }
 
     static final class Range {

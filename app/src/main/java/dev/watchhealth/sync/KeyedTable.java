@@ -24,7 +24,7 @@ final class KeyedTable {
                 if (current.size() < header.size() && header.subList(0, current.size()).equals(current)) {
                     updates.put(1, header);
                 } else {
-                    throw new IllegalStateException("Unexpected sheet header");
+                    throw new UserMessage(R.string.sheet_bad_header);
                 }
             }
         }
@@ -32,7 +32,7 @@ final class KeyedTable {
         for (int i = 1; i < existing.size(); i++) {
             List<String> row = existing.get(i);
             if (row.isEmpty() || row.get(0).isEmpty()) continue;
-            if (byKey.put(row.get(0), i) != null) throw new IllegalStateException("Duplicate sheet keys");
+            if (byKey.put(row.get(0), i) != null) throw new UserMessage(R.string.sheet_duplicate_keys);
         }
         Map<String, List<String>> wanted = new LinkedHashMap<>();
         for (List<String> row : desired) wanted.put(row.get(0), row);

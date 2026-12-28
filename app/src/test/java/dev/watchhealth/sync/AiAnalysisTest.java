@@ -35,30 +35,32 @@ public class AiAnalysisTest {
         assertEquals("https://x.example/v1/chat/completions", AiAnalysis.endpoint("https://x.example/v1/chat/completions"));
         assertEquals("https://generativelanguage.googleapis.com/v1beta/openai/chat/completions",
                 AiAnalysis.endpoint("https://generativelanguage.googleapis.com/v1beta/openai"));
-        assertThrows(IllegalArgumentException.class, () -> AiAnalysis.endpoint("http://192.168.1.5:4000"));
-        assertThrows(IllegalArgumentException.class, () -> AiAnalysis.endpoint(""));
-        assertThrows(IllegalArgumentException.class, () -> AiAnalysis.endpoint("https://x.example/v1?key=abc"));
-        assertThrows(IllegalArgumentException.class, () -> AiAnalysis.endpoint("api.openai.com/v1"));
+        assertEquals(R.string.ai_endpoint_https,
+                assertThrows(UserMessage.class, () -> AiAnalysis.endpoint("http://api.example.com/v1")).id);
+        assertEquals(R.string.ai_endpoint_missing, assertThrows(UserMessage.class, () -> AiAnalysis.endpoint("")).id);
+        assertEquals(R.string.ai_endpoint_extras,
+                assertThrows(UserMessage.class, () -> AiAnalysis.endpoint("https://x.example/v1?key=abc")).id);
+        assertThrows(UserMessage.class, () -> AiAnalysis.endpoint("api.openai.com/v1"));
     }
 
     @Test public void dailyPromptComparesWithTheSevenDaysBeforeAndKeepsBlanksAsNoRecord() {
         TreeMap<LocalDate, Map<String, String>> days = AiAnalysis.days(sheet(LocalDate.of(2026, 12, 10), 16));
         String prompt = AiAnalysis.dailyPrompt(days, LocalDate.of(2026, 12, 25));
-        assertTrue(prompt, prompt.contains("2026-12-25（週五）"));
+        assertTrue(prompt, prompt.contains("2026-12-25 (Friday)"));
         // Steps that day 6500; the 7 days before were 5800..6400, mean 6100.
-        assertTrue(prompt, prompt.contains("steps（count）：6500｜6100（7 天）"));
-        assertTrue(prompt, prompt.contains("sleep_asleep_min（min）：無紀錄｜420（7 天）"));
-        assertTrue(prompt, prompt.contains("resting_hr_est_bpm（bpm）：58.5｜58.5（7 天）"));
-        assertTrue(prompt, prompt.contains("missing_data：sleep"));
+        assertTrue(prompt, prompt.contains("steps (count): 6500 | 6100 (7 days)"));
+        assertTrue(prompt, prompt.contains("sleep_asleep_min (min): no record | 420 (7 days)"));
+        assertTrue(prompt, prompt.contains("resting_hr_est_bpm (bpm): 58.5 | 58.5 (7 days)"));
+        assertTrue(prompt, prompt.contains("missing_data: sleep"));
         assertFalse("columns with no data anywhere are left out", prompt.contains("weight_kg"));
-        assertFalse(prompt.contains("還沒結束"));
+        assertFalse(prompt.contains("not over yet"));
     }
 
     @Test public void dailyPromptSaysWhenTheDayIsStillRunning() {
         List<List<String>> table = sheet(LocalDate.of(2026, 12, 20), 7);
         table.set(7, HealthTables.dailyRow("2026-12-26", false, "x", Map.of("steps", "1200")));
         String prompt = AiAnalysis.dailyPrompt(AiAnalysis.days(table), LocalDate.of(2026, 12, 26));
-        assertTrue(prompt, prompt.contains("還沒結束"));
+        assertTrue(prompt, prompt.contains("not over yet"));
     }
 
     @Test public void dayWithoutDataIsRefused() {
@@ -71,13 +73,13 @@ public class AiAnalysisTest {
         TreeMap<LocalDate, Map<String, String>> days = AiAnalysis.days(sheet(LocalDate.of(2026, 11, 21), 35));
         days.remove(LocalDate.of(2026, 12, 22));
         String prompt = AiAnalysis.weeklyPrompt(days, LocalDate.of(2026, 12, 25));
-        assertTrue(prompt, prompt.contains("2026-12-19（週六）到 2026-12-25（週五）"));
-        assertTrue(prompt, prompt.contains("這 7 天有 6 天有數據"));
+        assertTrue(prompt, prompt.contains("2026-12-19 (Saturday) to 2026-12-25 (Friday)"));
+        assertTrue(prompt, prompt.contains("6 of these 7 days have data"));
         assertTrue(prompt, prompt.contains("date,steps,sleep_asleep_min,resting_hr_est_bpm,missing_data\n"));
-        assertTrue(prompt, prompt.contains("2026-12-22,,,,（試算表沒有這天）"));
+        assertTrue(prompt, prompt.contains("2026-12-22,,,,(no row in the sheet)"));
         assertTrue(prompt, prompt.contains("2026-12-25,8400,,58.5,sleep"));
         // Week: 7800,7900,8000,(gap),8200,8300,8400 -> mean 8100; 28 days before: 5000..7700 -> 6350.
-        assertTrue(prompt, prompt.contains("steps（count）：8100｜6350（28 天）"));
+        assertTrue(prompt, prompt.contains("steps (count): 8100 | 6350 (28 days)"));
     }
 
     @Test public void formatKeepsSmallValuesPrecise() {
@@ -93,6 +95,7 @@ public class AiAnalysisTest {
         assertEquals("ab", AiAnalysis.content(new JSONObject(
                 "{\"choices\":[{\"message\":{\"content\":[{\"type\":\"text\",\"text\":\"a\"},{\"type\":\"text\",\"text\":\"b\"}]}}]}")));
         assertThrows(org.json.JSONException.class, () -> AiAnalysis.content(new JSONObject("{\"choices\":[]}")));
+        assertThrows(UserMessage.class, () -> AiAnalysis.content(new JSONObject("{\"choices\":[{\"message\":{\"content\":\" \"}}]}")));
     }
 
     @Test public void clientSendsModelAndPromptWithBearerKey() throws Exception {
@@ -100,7 +103,7 @@ public class AiAnalysisTest {
         server.start();
         try {
             server.enqueue(new MockResponse().setBody("{\"choices\":[{\"message\":{\"content\":\"睡得不錯\"}}]}"));
-            String answer = AiClient.chat(server.url("/v1/chat/completions").toString(), " sk-test-1234 ", "my-model", "hello");
+            String answer = AiClient.chat(server.url("/v1/chat/completions").toString(), " sk-test-1234 ", "my-model", "sys", "hello");
             assertEquals("睡得不錯", answer);
             RecordedRequest request = server.takeRequest();
             assertEquals("POST", request.getMethod());
@@ -110,6 +113,7 @@ public class AiAnalysisTest {
             assertEquals("my-model", body.getString("model"));
             JSONArray messages = body.getJSONArray("messages");
             assertEquals("system", messages.getJSONObject(0).getString("role"));
+            assertEquals("sys", messages.getJSONObject(0).getString("content"));
             assertEquals("hello", messages.getJSONObject(1).getString("content"));
             assertFalse(body.has("temperature"));
         } finally {
@@ -124,11 +128,14 @@ public class AiAnalysisTest {
             server.enqueue(new MockResponse().setResponseCode(401)
                     .setBody("{\"error\":{\"message\":\"Incorrect API key provided: sk-secret-9999\"}}"));
             AiClient.AiError error = assertThrows(AiClient.AiError.class, () ->
-                    AiClient.chat(server.url("/chat/completions").toString(), "sk-secret-9999", "m", "hi"));
+                    AiClient.chat(server.url("/chat/completions").toString(), "sk-secret-9999", "m", "s", "hi"));
             assertEquals(401, error.status);
             assertTrue(error.getMessage(), error.getMessage().contains("HTTP 401"));
-            assertTrue(error.getMessage(), error.getMessage().contains("請檢查 API key"));
+            assertTrue(error.detail, error.detail.contains("Incorrect API key"));
             assertFalse(error.getMessage(), error.getMessage().contains("sk-secret-9999"));
+            String shown = error.explain(new FakeText());
+            assertTrue(shown, shown.contains(FakeText.str(R.string.ai_hint_key)));
+            assertFalse(shown, shown.contains("sk-secret-9999"));
         } finally {
             server.shutdown();
         }
@@ -144,8 +151,8 @@ public class AiAnalysisTest {
         assertFalse(AiAnalysis.streamDone("data: {}"));
         assertThrows(IllegalStateException.class,
                 () -> AiAnalysis.delta("data: {\"error\":{\"message\":\"quota\"}}"));
-        assertTrue(AiAnalysis.request("m", "hi", true).optBoolean("stream"));
-        assertFalse(AiAnalysis.request("m", "hi").has("stream"));
+        assertTrue(AiAnalysis.request("m", "s", "hi", true).optBoolean("stream"));
+        assertFalse(AiAnalysis.request("m", "s", "hi").has("stream"));
     }
 
     @Test public void streamIsReadToTheEndAndReportedAsItGrows() throws Exception {
@@ -161,7 +168,19 @@ public class AiAnalysisTest {
     @Test public void dailyPromptNamesTheBaselineDaysWithWeekdays() {
         TreeMap<LocalDate, Map<String, String>> days = AiAnalysis.days(sheet(LocalDate.of(2026, 12, 10), 16));
         String prompt = AiAnalysis.dailyPrompt(days, LocalDate.of(2026, 12, 25));
-        assertTrue(prompt, prompt.contains("比較的前 7 天是 2026-12-18（週五）到 2026-12-24（週四）"));
-        assertTrue(AiAnalysis.SYSTEM.contains("不要自己推算星期"));
+        assertTrue(prompt, prompt.contains("The 7 days compared are 2026-12-18 (Friday) to 2026-12-24 (Thursday)"));
+        String system = AiAnalysis.system("Japanese", "Asia/Tokyo");
+        assertTrue(system, system.contains("never work out a weekday yourself"));
+        assertTrue(system, system.contains("Answer in Japanese"));
+        assertTrue(system, system.contains("Asia/Tokyo"));
+    }
+
+    @Test public void answerLanguageFollowsThePhone() {
+        assertEquals("Traditional Chinese as used in Taiwan", AiAnalysis.language(java.util.Locale.TAIWAN));
+        assertEquals("Traditional Chinese", AiAnalysis.language(java.util.Locale.forLanguageTag("zh-HK")));
+        assertEquals("Simplified Chinese", AiAnalysis.language(java.util.Locale.SIMPLIFIED_CHINESE));
+        assertEquals("Japanese", AiAnalysis.language(java.util.Locale.JAPAN));
+        assertEquals("English", AiAnalysis.language(java.util.Locale.US));
+        assertEquals("Mon", AiAnalysis.weekday(LocalDate.of(2026, 12, 28), java.util.Locale.US));
     }
 }
