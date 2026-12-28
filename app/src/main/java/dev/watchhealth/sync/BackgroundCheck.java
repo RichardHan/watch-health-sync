@@ -4,7 +4,7 @@ import java.util.ArrayList;
 import java.util.List;
 
 /**
- * Shows whether the 15-minute real sync actually runs. Android and One UI can defer periodic
+ * Shows whether the periodic real sync (every 15 minutes to 6 hours, see {@link SyncInterval}) actually runs. Android and One UI can defer periodic
  * work to once a day for apps in the rare or restricted standby bucket, and the sheet only
  * changes when a value changes, so the sheet alone cannot tell an idle worker from no new data.
  */
@@ -53,10 +53,11 @@ final class BackgroundCheck {
     }
 
     /** One line for the app: when the scheduled check last ran and how often in 24 hours. */
-    static String summary(String log, long last, long now) {
-        if (last <= 0) return "15 分鐘背景排程：還沒跑過";
-        return "15 分鐘背景排程：最近一次 " + ago(last, now) + "，過去 24 小時跑了 "
-                + count(log, now) + " 次（每 15 分鐘一次約 96 次）";
+    static String summary(String log, long last, long now, int minutes) {
+        String every = "每 " + SyncInterval.label(minutes);
+        if (last <= 0) return every + "背景排程：還沒跑過";
+        return every + "背景排程：最近一次 " + ago(last, now) + "，過去 24 小時跑了 "
+                + count(log, now) + " 次（" + every + "一次約 " + SyncInterval.perDay(minutes) + " 次）";
     }
 
     /** Android standby bucket values from UsageStatsManager, in plain words. */

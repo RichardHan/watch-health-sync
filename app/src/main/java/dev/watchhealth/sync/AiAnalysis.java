@@ -33,7 +33,8 @@ final class AiAnalysis {
     static final String SYSTEM = "你是個人身體狀態分析助理。使用者會給你自己 Galaxy Watch 的每日數據"
             + "（Samsung Health → Health Connect → Google 試算表），時間都是台北時間。"
             + "請用繁體中文、台灣用語回答。規則：空白或「無紀錄」代表手錶當天沒有記錄（沒戴、充電或沒同步），不是 0，不要當成 0 計算；"
-            + "missing_data 列出當天缺少的資料種類；睡眠分鐘數算在醒來那天；resting_hr_est_bpm 是 app 從睡眠心率估算的靜止心率；"
+            + "missing_data 列出當天缺少的資料種類；睡眠分鐘數算在醒來那天（某天的睡眠是前一晚開始、那天早上醒來的那段睡眠）；"
+            + "提到日期或星期幾時，只能照題目寫的日期和星期，不要自己推算星期，也不要把分析的那天說成前一天；resting_hr_est_bpm 是 app 從睡眠心率估算的靜止心率；"
             + "和使用者自己的平常值比較，指出明顯的變化和趨勢；只根據給你的數字，不要編造沒有給的數值。"
             + "這不是醫療診斷，數字明顯異常時建議諮詢醫師。"
             + "輸出格式：第一行一句話總結；接著分段寫 睡眠、心率、活動與熱量、其他（有資料才寫）、值得注意、可以試試的小調整，每段 1 到 3 點。"
@@ -111,6 +112,8 @@ final class AiAnalysis {
         LocalDate from = day.minusDays(DAILY_BASELINE_DAYS);
         StringBuilder text = new StringBuilder("請分析我 ").append(day).append("（").append(weekday(day))
                 .append("）這一天的身體狀態，並和前 ").append(DAILY_BASELINE_DAYS).append(" 天比較。\n");
+        text.append("比較的前 ").append(DAILY_BASELINE_DAYS).append(" 天是 ").append(from).append("（").append(weekday(from))
+                .append("）到 ").append(day.minusDays(1)).append("（").append(weekday(day.minusDays(1))).append("）。\n");
         if (!complete(values)) text.append("這一天還沒結束，數字只到目前為止。\n");
         text.append("\n欄位（單位）：當天｜前 ").append(DAILY_BASELINE_DAYS).append(" 天平均（有資料天數）\n");
         for (Map.Entry<String, String> column : measures().entrySet()) {
@@ -168,20 +171,55 @@ final class AiAnalysis {
     }
 
     /** Body of a chat-completions request. No temperature or token limit, which some models refuse. */
-    static JSONObject request(String model, String user) throws JSONException {
+    static JSONObject request(String model, String user) throws JSONException { return request(model, user, false); }
+
+    /** With {@code stream}, asks for the answer as server-sent events, piece by piece. */
+    static JSONObject request(String model, String user, boolean stream) throws JSONException {
         if (model == null || model.trim().isEmpty()) throw new IllegalArgumentException("請填 model 名稱");
-        return new JSONObject().put("model", model.trim()).put("messages", new JSONArray()
+        JSONObject body = new JSONObject().put("model", model.trim()).put("messages", new JSONArray()
                 .put(new JSONObject().put("role", "system").put("content", SYSTEM))
                 .put(new JSONObject().put("role", "user").put("content", user)));
+        if (stream) body.put("stream", true);
+        return body;
     }
 
-    /** The answer text from a chat-completions response. */
-    static String content(JSONObject response) throws JSONException {
-        JSONArray choices = response.optJSONArray("choices");
-        if (choices == null || choices.length() == 0) throw new JSONException("回應裡沒有 choices");
-        JSONObject message = choices.getJSONObject(0).optJSONObject("message");
-        Object content = message == null ? null : message.opt("content");
-        String text;
+    /**
+     * The text piece in one server-sent-event line of a streamed chat completion: "" for a line
+     * without text (keep-alives, comments, role-only or reasoning chunks, [DONE]) and for a line
+     * that is not valid JSON. An error the server sends inside the stream is thrown.
+     */
+    static String delta(String line) {
+        if (line == null) return "";
+        String trimmed = line.trim();
+        if (!trimmed.startsWith("data:")) return "";
+        String data = trimmed.substring(5).trim();
+        if (data.isEmpty() || data.equals("[DONE]")) return "";
+        JSONObject json;
+        try {
+            json = new JSONObject(data);
+        } catch (JSONException e) {
+            return "";
+        }
+        Object error = json.opt("error");
+        if (error != null && error != JSONObject.NULL) {
+            String message = error instanceof JSONObject object ? object.optString("message", "") : String.valueOf(error);
+            throw new IllegalStateException("模型伺服器在回覆途中回報錯誤" + (message.isEmpty() ? "" : "：" + message));
+        }
+        JSONArray choices = json.optJSONArray("choices");
+        if (choices == null || choices.length() == 0) return "";
+        JSONObject choice = choices.optJSONObject(0);
+        if (choice == null) return "";
+        JSONObject part = choice.optJSONObject("delta");
+        if (part == null) part = choice.optJSONObject("message");
+        return part == null ? "" : text(part.opt("content"));
+    }
+
+    /** True for the line that ends a streamed answer. */
+    static boolean streamDone(String line) {
+        return line != null && line.trim().replace(" ", "").equals("data:[DONE]");
+    }
+
+    private static String text(Object content) {
         if (content instanceof JSONArray parts) {
             // Some gateways return content as a list of {type:text, text:...} parts.
             StringBuilder joined = new StringBuilder();
@@ -189,11 +227,17 @@ final class AiAnalysis {
                 JSONObject part = parts.optJSONObject(i);
                 if (part != null) joined.append(part.optString("text"));
             }
-            text = joined.toString();
-        } else {
-            text = content instanceof String value ? value : "";
+            return joined.toString();
         }
-        text = text.trim();
+        return content instanceof String value ? value : "";
+    }
+
+    /** The answer text from a chat-completions response. */
+    static String content(JSONObject response) throws JSONException {
+        JSONArray choices = response.optJSONArray("choices");
+        if (choices == null || choices.length() == 0) throw new JSONException("回應裡沒有 choices");
+        JSONObject message = choices.getJSONObject(0).optJSONObject("message");
+        String text = text(message == null ? null : message.opt("content")).trim();
         if (text.isEmpty()) throw new JSONException("模型沒有回傳文字");
         return text;
     }
