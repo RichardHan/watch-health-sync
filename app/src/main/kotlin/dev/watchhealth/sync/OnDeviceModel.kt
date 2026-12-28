@@ -41,7 +41,7 @@ object OnDeviceModel {
 
     /** Downloads the model, reporting progress; throws with the reason when it fails. Blocks. */
     @JvmStatic
-    fun download(progress: Progress) = runBlocking {
+    fun download(progress: Progress): Unit = runBlocking {
         var failure: Throwable? = null
         var total = 0L
         Generation.getClient().download().collect { status ->
@@ -55,7 +55,8 @@ object OnDeviceModel {
                 else -> {}
             }
         }
-        failure?.let { throw it }
+        val problem = failure
+        if (problem != null) throw problem
     }
 
     /** One answer for the instructions and the prompt. Throws UserMessage when the model is not ready. */
