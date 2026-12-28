@@ -29,10 +29,12 @@ public class BackgroundCheckTest {
     }
 
     @Test public void summaryReadsPlainly() {
-        assertEquals("15 分鐘背景排程：還沒跑過", BackgroundCheck.summary("", 0, NOW));
+        assertEquals("每 1 小時背景排程：還沒跑過", BackgroundCheck.summary("", 0, NOW, 60));
         String log = BackgroundCheck.add(BackgroundCheck.add("", NOW - 95 * MIN), NOW - 20 * MIN);
-        assertEquals("15 分鐘背景排程：最近一次 20 分鐘前，過去 24 小時跑了 2 次（每 15 分鐘一次約 96 次）",
-                BackgroundCheck.summary(log, NOW - 20 * MIN, NOW));
+        assertEquals("每 15 分鐘背景排程：最近一次 20 分鐘前，過去 24 小時跑了 2 次（每 15 分鐘一次約 96 次）",
+                BackgroundCheck.summary(log, NOW - 20 * MIN, NOW, 15));
+        assertEquals("每 3 小時背景排程：最近一次 20 分鐘前，過去 24 小時跑了 2 次（每 3 小時一次約 8 次）",
+                BackgroundCheck.summary(log, NOW - 20 * MIN, NOW, 180));
         assertEquals("剛剛", BackgroundCheck.ago(NOW, NOW));
         assertEquals("1 小時 35 分鐘前", BackgroundCheck.ago(NOW - 95 * MIN, NOW));
         assertEquals("2 小時前", BackgroundCheck.ago(NOW - 120 * MIN, NOW));

@@ -11,6 +11,7 @@ import android.view.WindowInsets;
 import android.widget.Button;
 import android.widget.EditText;
 import android.widget.LinearLayout;
+import android.widget.ProgressBar;
 import android.widget.ScrollView;
 import android.widget.TextView;
 import android.widget.Toast;
@@ -43,6 +44,22 @@ public final class AnalysisActivity extends ComponentActivity {
     private SharedPreferences ai;
     private LocalDate day;
     private boolean busy;
+    private ProgressBar working;
+    private final android.os.Handler ui = new android.os.Handler(android.os.Looper.getMainLooper());
+    /** What the running analysis is doing, shown with the seconds since it started. */
+    private String stage = "";
+    private long startedAt;
+    /** Latest streamed answer and whether a screen update for it is already posted. */
+    private volatile String streamed;
+    private final java.util.concurrent.atomic.AtomicBoolean redrawPosted = new java.util.concurrent.atomic.AtomicBoolean();
+    private final Runnable tick = new Runnable() {
+        @Override public void run() {
+            if (!busy || startedAt == 0) return;
+            long seconds = (android.os.SystemClock.elapsedRealtime() - startedAt) / 1000;
+            resultTitle.setText(stage + "（" + seconds + " 秒）");
+            ui.postDelayed(this, 1000);
+        }
+    };
 
     @Override public void onCreate(Bundle saved) {
         super.onCreate(saved);
@@ -104,7 +121,12 @@ public final class AnalysisActivity extends ComponentActivity {
         daily = button("每日摘要（這一天）", v -> analyse(false));
         weekly = button("每週摘要（到這一天為止的 7 天）", v -> analyse(true));
         resultTitle = label(ai.getString("resultTitle", "還沒有摘要。預設分析昨天；今天的資料還在累積。"), 15);
-        result = label(ai.getString("result", ""), 16);
+        working = new ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal);
+        working.setIndeterminate(true);
+        working.setVisibility(View.GONE);
+        content.addView(working);
+        result = label("", 16);
+        result.setText(styled(ai.getString("result", "")));
         result.setTextIsSelectable(true);
         copy = button("複製摘要", v -> {
             ClipboardManager clipboard = getSystemService(ClipboardManager.class);
@@ -237,6 +259,60 @@ public final class AnalysisActivity extends ComponentActivity {
         }, "ai-test").start();
     }
 
+    @Override protected void onDestroy() {
+        ui.removeCallbacksAndMessages(null);
+        super.onDestroy();
+    }
+
+    /** Shows the step in the title, with a running seconds count so a long model answer never looks frozen. */
+    private void stage(String text) {
+        stage = text;
+        resultTitle.setText(text);
+        ui.removeCallbacks(tick);
+        ui.postDelayed(tick, 1000);
+    }
+
+    /** Model Markdown as styled text: bold headings, "• " bullets with a hanging indent, bold words. */
+    private CharSequence styled(String markdown) {
+        android.text.SpannableStringBuilder out = new android.text.SpannableStringBuilder();
+        List<Markdown.Line> lines = Markdown.parse(markdown);
+        for (int i = 0; i < lines.size(); i++) {
+            Markdown.Line line = lines.get(i);
+            int start = out.length();
+            if (line.kind == Markdown.Kind.BULLET) out.append("• ");
+            int textStart = out.length();
+            out.append(line.text);
+            int end = out.length();
+            int flags = android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE;
+            if (line.kind == Markdown.Kind.HEADING && end > start) {
+                out.setSpan(new android.text.style.StyleSpan(android.graphics.Typeface.BOLD), start, end, flags);
+                out.setSpan(new android.text.style.RelativeSizeSpan(1.08f), start, end, flags);
+            }
+            for (int[] bold : line.bold) {
+                out.setSpan(new android.text.style.StyleSpan(android.graphics.Typeface.BOLD),
+                        textStart + bold[0], textStart + bold[1], flags);
+            }
+            if (i < lines.size() - 1) out.append('\n');
+            if (line.kind == Markdown.Kind.BULLET) {
+                out.setSpan(new android.text.style.LeadingMarginSpan.Standard(dp(4), dp(18)), start, out.length(),
+                        android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+            }
+        }
+        return out;
+    }
+
+    /** Shows the newest streamed text, at most one screen update in flight. */
+    private void showStreamed(String soFar, String secret) {
+        streamed = AiAnalysis.mask(soFar, secret);
+        if (!redrawPosted.compareAndSet(false, true)) return;
+        ui.postDelayed(() -> {
+            redrawPosted.set(false);
+            if (isDestroyed() || isFinishing() || !busy) return;
+            if (!stage.endsWith("回覆中…")) stage(stage.replace("分析中…", "回覆中…"));
+            result.setText(styled(streamed));
+        }, 120);
+    }
+
     private void analyse(boolean week) {
         SharedPreferences state = SyncWorker.prefs(this);
         String file = state.getString("realFile", "");
@@ -247,8 +323,9 @@ public final class AnalysisActivity extends ComponentActivity {
         if (!saveSettings(false)) return;
         LocalDate target = day;
         String title = week ? "每週摘要 " + target.minusDays(6) + " 到 " + target : "每日摘要 " + target + "（" + AiAnalysis.weekday(target) + "）";
+        startedAt = android.os.SystemClock.elapsedRealtime();
         setBusy(true);
-        resultTitle.setText(title + "：讀取試算表中…");
+        stage(title + "：取得 Google 授權…");
         String url = AiAnalysis.endpoint(ai.getString("endpoint", ""));
         String name = ai.getString("model", "");
         new Thread(() -> {
@@ -259,12 +336,16 @@ public final class AnalysisActivity extends ComponentActivity {
                         .authorize(SyncWorker.request(false)), 45, TimeUnit.SECONDS);
                 if (auth.hasResolution() || auth.getAccessToken() == null)
                     throw new IllegalStateException("需要重新授權 Google。請在主畫面重新選擇私人健康試算表。");
+                runOnUiThread(() -> stage(title + "：讀取試算表 Daily 分頁…"));
                 LocalDate from = target.minusDays(week ? 6 + AiAnalysis.WEEKLY_BASELINE_DAYS : AiAnalysis.DAILY_BASELINE_DAYS);
                 List<List<String>> table = new SheetBook(auth.getAccessToken()).readDaily(file, from, target);
                 TreeMap<LocalDate, Map<String, String>> days = AiAnalysis.days(table);
                 String prompt = week ? AiAnalysis.weeklyPrompt(days, target) : AiAnalysis.dailyPrompt(days, target);
-                runOnUiThread(() -> resultTitle.setText(title + "：" + name + " 分析中…"));
-                body = AiAnalysis.mask(AiClient.chat(url, secret, name, prompt), secret);
+                runOnUiThread(() -> {
+                    stage(title + "：" + name + " 分析中…");
+                    result.setText("");
+                });
+                body = AiAnalysis.mask(AiClient.chat(url, secret, name, prompt, soFar -> showStreamed(soFar, secret)), secret);
                 heading = title + " · " + name + " · " + DateFormat.getDateTimeInstance(DateFormat.SHORT, DateFormat.SHORT).format(new Date());
                 ai.edit().putString("resultTitle", heading).putString("result", body).apply();
             } catch (Exception e) {
@@ -274,9 +355,9 @@ public final class AnalysisActivity extends ComponentActivity {
             String shownHeading = heading, shownBody = body;
             runOnUiThread(() -> {
                 if (isDestroyed() || isFinishing()) return;
-                resultTitle.setText(shownHeading);
-                result.setText(shownBody);
                 setBusy(false);
+                resultTitle.setText(shownHeading);
+                result.setText(styled(shownBody));
             });
         }, "ai-analysis").start();
     }
@@ -297,6 +378,11 @@ public final class AnalysisActivity extends ComponentActivity {
 
     private void setBusy(boolean value) {
         busy = value;
+        if (!value) {
+            startedAt = 0;
+            ui.removeCallbacks(tick);
+        }
+        working.setVisibility(value && startedAt != 0 ? View.VISIBLE : View.GONE);
         render();
     }
 }
