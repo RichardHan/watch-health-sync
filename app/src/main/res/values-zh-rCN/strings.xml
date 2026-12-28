@@ -154,10 +154,11 @@
     <string name="test_retry">连接或确认失败，会自动重试</string>
     <string name="privacy_link">隐私权</string>
     <string name="privacy_title">隐私权</string>
+    <string name="privacy_full">完整隐私权政策</string>
     <string name="privacy_version">版本 %1$s</string>
     <string name="dev_mode_on">已打开开发者模式，主画面会出现“检查设置”。</string>
     <string name="dev_mode_off">已关闭开发者模式。</string>
-    <string name="privacy_text">App 读取哪些数据\n打开同步后，App 会读取你在 Health Connect 允许的数据类型：活动、心率、HRV、血氧、呼吸、睡眠和睡眠分期、运动、饮食营养、饮水、身体测量、血压、血糖、体温和 VO2 max；如果你允许，也会读取较早的历史数据。\n\n数据送到哪里\nApp 把每日和每小时摘要，以及每次运动、每段睡眠和每笔单次测量各一行，写进你自己选择、属于你的私人 Google 表格。App 只能访问那一个文件。不会发送原始心率采样、运动路线、生殖或性健康数据，也不会发送录音。\n\nAI 分析\n只有在你使用 AI 分析时，才会把选定那天或那周的数字和你的平常平均值，送到你自己设置、用你自己 key 的 AI 服务。key 会加密，只存在这支手机。\n\n提醒\n睡眠和静止心率提醒在手机上计算，不会上传。\n\n停止\n在 App 里按“停止同步”，或在 Health Connect 移除本 App 的权限。已经写进表格的数据会保留，直到你自己删除。</string>
+    <string name="privacy_text">App 读取哪些数据\n打开同步后，App 会读取你在 Health Connect 允许的数据类型：活动、心率、HRV、血氧、呼吸、睡眠和睡眠分期、运动、饮食营养、饮水、身体测量、血压、血糖、体温和 VO2 max；如果你允许，也会读取较早的历史数据。\n\n数据送到哪里\nApp 把每日和每小时摘要，以及每次运动、每段睡眠和每笔单次测量各一行，写进你自己选择、属于你的私人 Google 表格。App 只能访问那一个文件。不会发送原始心率采样、运动路线、生殖或性健康数据，也不会发送录音。\n\nAI 分析\nAI 分析是选用的，由你决定在哪里跑。用手机内置模型时，数字留在这支手机。用你自己的服务器时，只送到你在自己网络里填的地址。用云端服务时，选定那天或那周的数字和你的平常平均值，会用你自己的 key 送到那个服务，适用它自己的条款，也可能收费。key 会加密，只存在这支手机。调度摘要要你自己打开才会跑。\n\n没有我们的服务器\nApp 没有广告、没有分析追踪，也没有自己的服务器。\n\n提醒\n睡眠和静止心率提醒在手机上计算，不会上传。\n\n停止\n在 App 里按“停止同步”，或在 Health Connect 移除本 App 的权限。已经写进表格的数据会保留，直到你自己删除。</string>
     <string name="back">返回</string>
     <string name="sheet_dialog_title">选择私人表格</string>
     <string name="sheet_dialog_text">Google 会问你要让这个 App 使用哪张表格。请选一张只有你能开的空白表格，不要选示例数据测试用的那张。</string>

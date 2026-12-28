@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="zh-Hant-TW">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>隱私權政策 · Watch Health Sync</title>
+<link rel="stylesheet" href="../style.css">
+</head>
+<body>
+<main>
+<a class="lang" href="../privacy.html" lang="en">English</a>
+<h1>隱私權政策</h1>
+<p class="lead">Watch Health Sync（Android）。最後更新：2026 年 12 月 28 日。</p>
+
+<p>Watch Health Sync 是 Richard Han 的個人專案。它把 Android Health Connect 的健康資料，複製到你自己選、屬於你的 Google 試算表。App 沒有廣告、沒有分析追蹤，也沒有自己的伺服器，所以開發者不會收到你的健康資料。</p>
+
+<h2>App 讀取哪些資料</h2>
+<p>只有在你開啟同步後，App 才會讀取你在 Health Connect 允許的資料類型：活動（步數、距離、樓層、爬升、熱量）、心率、心率變異 HRV、血氧、呼吸速率、睡眠和睡眠分期、運動、飲食營養、飲水、身體量測（體重、體脂等）、血壓、血糖、體溫和皮膚溫度，以及 VO2 max。你允許的話，也會讀取較早的歷史資料。每一種都可以隨時在 Health Connect 允許或移除。</p>
+<p>App 不會讀取或傳送原始心率取樣、運動路線（GPS）、生殖或性健康資料，也不會傳送錄音。</p>
+
+<h2>資料送到哪裡</h2>
+<p>App 把每日和每小時摘要，以及每次運動、每段睡眠和每筆單次量測各一列，寫進你選的私人 Google 試算表。它用你的 Google 帳號登入，使用 Google 的單一檔案授權（<code>drive.file</code>），只能開你選的那個檔案，看不到 Google 雲端硬碟的其他檔案。試算表分享給其他帳號時，App 會拒絕寫入。試算表存在你的帳號下，適用 Google 自己的條款。</p>
+<p>最近 3 天預覽、資料盤點，以及睡眠和靜止心率提醒，都在手機上計算，不會上傳。</p>
+
+<h2>AI 分析（選用）</h2>
+<p>AI 分析只在你按下時，或在你自己打開的排程時才會跑。由你決定在哪裡跑：</p>
+<ul>
+<li><strong>手機內建模型：</strong>數字留在這支手機。</li>
+<li><strong>你自己的伺服器：</strong>數字只送到你在自己網路裡填的位址。</li>
+<li><strong>雲端服務：</strong>選定那天或那週的數字和你的平常平均值，會用你自己的 API key 送到你設定的服務。適用那個服務自己的條款和隱私權政策，也可能收費。</li>
+</ul>
+<p>API key 用 Android Keystore 加密，只存在手機。你用「複製提示詞」讓其他 AI 讀你的試算表時，貼到哪裡由你決定，App 不會自己送出。</p>
+
+<h2>權限</h2>
+<p>Health Connect 讀取權限（上面列的資料）、網路（寫入你的試算表，以及你選擇時連到 AI 服務）、通知（提醒和摘要），以及背景工作（定時同步）。</p>
+
+<h2>保存和刪除</h2>
+<p>試算表裡的資料會保留，直到你自己刪除。要停止，可以在 App 按「停止同步」、在 Health Connect 移除本 App 的權限，或解除安裝 App。你也可以在 Google 帳戶設定的第三方連結裡，移除本 App 的存取權。解除安裝會刪掉手機上的 App 設定和 key。</p>
+
+<h2>兒童</h2>
+<p>本 App 不是為兒童設計的。</p>
+
+<h2>變更</h2>
+<p>政策有變更時，新版會放在這一頁並更新日期。</p>
+
+<h2>聯絡</h2>
+<p>請到 <a href="https://github.com/RichardHan/watch-health-sync/issues">github.com/RichardHan/watch-health-sync/issues</a> 開 issue。</p>
+
+<footer><a href="./">Watch Health Sync</a></footer>
+</main>
+</body>
+</html>

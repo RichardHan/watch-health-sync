@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Privacy policy · Watch Health Sync</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<main>
+<a class="lang" href="zh-TW/privacy.html" lang="zh-Hant">繁體中文</a>
+<h1>Privacy policy</h1>
+<p class="lead">Watch Health Sync (Android). Last updated December 28, 2026.</p>
+
+<p>Watch Health Sync is a personal project by Richard Han. It copies health data from Android Health Connect into a Google Sheet that you choose and own. The app has no ads, no analytics and no server of its own, so the developer never receives your health data.</p>
+
+<h2>What the app reads</h2>
+<p>Only after you turn on sync, the app reads the Health Connect data types you allow: activity (steps, distance, floors, elevation, calories), heart rate, heart rate variability, blood oxygen, respiratory rate, sleep and its stages, exercise sessions, nutrition, water, body measurements (weight, body fat and similar), blood pressure, blood glucose, body and skin temperature, and VO2 max. If you allow it, it also reads older history. You can allow or remove each type in Health Connect at any time.</p>
+<p>The app does not read or send raw heart-rate samples, exercise routes (GPS), reproductive or sexual health data, or recordings.</p>
+
+<h2>Where the data goes</h2>
+<p>The app writes daily and hourly summaries, plus one row per exercise, sleep session and single measurement, to a private Google Sheet that you pick. It signs in with your Google account using Google's per-file access (the <code>drive.file</code> scope), so it can open only the file you picked, not the rest of your Google Drive. It refuses to write when that sheet is shared with other accounts. Google stores the sheet under your account and Google's own terms.</p>
+<p>The three-day preview, the data count and the sleep and resting heart rate alerts are worked out on the phone and are not uploaded.</p>
+
+<h2>AI analysis (optional)</h2>
+<p>AI analysis only runs when you ask for it, or on a schedule that you turn on yourself. You choose where it runs:</p>
+<ul>
+<li><strong>Built-in model on this phone:</strong> the numbers stay on the phone.</li>
+<li><strong>Your own server:</strong> the numbers go only to the address you enter on your own network.</li>
+<li><strong>Cloud service:</strong> the numbers for the chosen day or week and your usual averages go to the service you set up, with your own API key. That service's own terms and privacy policy apply, and it may charge you.</li>
+</ul>
+<p>API keys are encrypted with the Android Keystore and stay on the phone. If you use <em>Copy prompt</em> to give another AI access to your sheet, you decide where to paste it; the app does not send it anywhere.</p>
+
+<h2>Permissions</h2>
+<p>Health Connect read permissions (for the data above), internet (to write to your sheet and, if you choose, reach your AI service), notifications (for alerts and summaries), and background work (to sync on a schedule).</p>
+
+<h2>Keeping and deleting your data</h2>
+<p>Data in the sheet stays until you delete it. To stop, tap <em>Stop sync</em> in the app, remove the app's permissions in Health Connect, or uninstall the app. You can also remove the app's access to your Google account in your Google Account settings under third-party connections. Uninstalling removes the app's settings and keys from the phone.</p>
+
+<h2>Children</h2>
+<p>The app is not directed at children.</p>
+
+<h2>Changes</h2>
+<p>If this policy changes, the new version will be posted on this page with a new date.</p>
+
+<h2>Contact</h2>
+<p>Open an issue at <a href="https://github.com/RichardHan/watch-health-sync/issues">github.com/RichardHan/watch-health-sync/issues</a>.</p>
+
+<footer><a href="./">Watch Health Sync</a></footer>
+</main>
+</body>
+</html>
