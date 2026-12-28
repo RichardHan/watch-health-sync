@@ -66,7 +66,7 @@ The phone notifies you when sleep or resting heart rate stays off your own usual
 
 ## Google setup for live testing
 
-In a Google Cloud project you control, enable the Google Sheets, Drive and Google Picker APIs. Configure the OAuth consent screen with the per-file `https://www.googleapis.com/auth/drive.file` scope and add your account as a test user if the app is in external testing. Create an **Android OAuth client** for the package and SHA-1 of the exact APK you install. Debug and CI APKs are **Watch Health Preview** with package `dev.watchhealth.sync.preview`; release builds use `dev.watchhealth.sync`. The app shows the installed package name and SHA-1 under **Real watch data**, with a **Copy package and SHA-1** button. Debug and CI builds are signed with the fixed preview key in `app/signing/preview-debug.keystore` (SHA-1 `27:A5:95:FE:3E:A6:99:F8:A8:3A:F8:47:AF:56:49:A3:A5:2E:0C:B3`), so one Android client covers every preview build and new APKs install over old ones. This key is public and debug-only; never use it for a release build. No client secret or spreadsheet ID belongs in the app. Find the APK certificate with Android SDK Build Tools:
+In a Google Cloud project you control, enable the Google Sheets, Drive and Google Picker APIs. Configure the OAuth consent screen with the per-file `https://www.googleapis.com/auth/drive.file` scope and add your account as a test user if the app is in external testing. Create an **Android OAuth client** for the package and SHA-1 of the exact APK you install. Debug and CI APKs are **Watch Health Preview** with package `dev.watchhealth.sync.preview`; release builds use `dev.watchhealth.sync`. The app shows the installed package name and SHA-1 under **Check the setup** (developer mode, see below), with a **Copy package and SHA-1** button. Debug and CI builds are signed with the fixed preview key in `app/signing/preview-debug.keystore` (SHA-1 `27:A5:95:FE:3E:A6:99:F8:A8:3A:F8:47:AF:56:49:A3:A5:2E:0C:B3`), so one Android client covers every preview build and new APKs install over old ones. This key is public and debug-only; never use it for a release build. No client secret or spreadsheet ID belongs in the app. Find the APK certificate with Android SDK Build Tools:
 
 ```sh
 apksigner verify --print-certs app-debug.apk
@@ -96,7 +96,7 @@ fixed key in `app/signing/`, so later preview APKs install over this one.
 
 ## Release build for Google Play
 
-Release builds use package `dev.watchhealth.sync`, hide the developer tools (Google sign-in info and the sample-data test), and are signed only when these four values are set as environment variables or in `~/.gradle/gradle.properties`. No key or password belongs in this repository.
+Release builds use package `dev.watchhealth.sync` and are signed only when these four values are set as environment variables or in `~/.gradle/gradle.properties`. No key or password belongs in this repository.
 
 ```
 export WATCH_RELEASE_STORE_FILE=/path/to/upload-key.jks
@@ -107,5 +107,7 @@ export WATCH_RELEASE_KEY_PASSWORD=...
 ```
 
 The bundle is at `app/build/outputs/bundle/release/app-release.aab`. With Play App Signing, Google re-signs the app, so the Android OAuth client for the release package needs the SHA-1 of Play's app signing key (Play Console, App integrity), not the upload key.
+
+Every build hides the **Check the setup** card (data inventory, Google sign-in package and SHA-1, sample-data test). To show it, open **Privacy** and tap the version line at the bottom seven times; seven more taps hide it again.
 
 The app does not ask for the battery-optimization exemption permission. **Run in the background** opens the app's system settings, where Battery can be set to Unrestricted.

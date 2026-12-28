@@ -420,8 +420,11 @@
             </LinearLayout>
         </com.google.android.material.card.MaterialCardView>
 
-        <!-- Advanced -->
-        <com.google.android.material.card.MaterialCardView style="@style/Widget.WatchHealth.Card.Spaced">
+        <!-- Advanced: developer mode only -->
+        <com.google.android.material.card.MaterialCardView
+            android:id="@+id/advanced_card"
+            style="@style/Widget.WatchHealth.Card.Spaced"
+            android:visibility="gone">
 
             <LinearLayout
                 android:layout_width="match_parent"
@@ -485,9 +488,7 @@
                         android:layout_height="wrap_content"
                         android:text="@string/inventory_button" />
 
-                    <!-- Developer tools: shown only in debug builds. -->
                     <LinearLayout
-                        android:id="@+id/dev_tools"
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
                         android:orientation="vertical">
