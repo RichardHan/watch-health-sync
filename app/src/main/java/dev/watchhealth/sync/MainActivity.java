@@ -204,6 +204,7 @@ public final class MainActivity extends AppCompatActivity {
         state.registerOnSharedPreferenceChangeListener(listener);
         if (state.contains("file")) SyncWorker.schedule(this);
         if (state.getBoolean("realEnabled", false)) SyncWorker.scheduleReal(this);
+        AiJobs.schedule(this);
         render();
     }
 
