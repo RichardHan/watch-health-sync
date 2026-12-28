@@ -54,8 +54,8 @@
     <string name="step_sheet_button">Choose</string>
     <string name="step_sheet_change">Change</string>
     <string name="step_battery_title">Run in the background</string>
-    <string name="step_battery_text">So Android does not delay the sync.</string>
-    <string name="step_battery_button">Allow</string>
+    <string name="step_battery_text">Opens this app\'s settings. Tap Battery, then choose Unrestricted, so Android does not delay the sync.</string>
+    <string name="step_battery_button">Open settings</string>
     <string name="step_done">Done</string>
     <string name="step_todo">To do</string>
     <string name="setup_how">How it works</string>
@@ -70,7 +70,7 @@
     <string name="battery_exempt">Battery optimization: off, background sync can run normally</string>
     <string name="battery_optimized">Battery optimization: on, Android may delay background sync</string>
     <string name="battery_already">Background use is already allowed.</string>
-    <string name="battery_settings_missing">This phone has no battery optimization settings page.</string>
+    <string name="battery_settings_missing">This phone has no settings page for this app\'s battery use.</string>
     <string name="standby_bucket">Android standby bucket: %1$s</string>
     <string name="background_samsung_tip">On Samsung phones, also open Settings › Battery › Background usage limits and make sure this app is not in Sleeping apps or Deep sleeping apps. You can add it to Never sleeping apps.</string>
     <string name="bucket_exempted">not restricted</string>

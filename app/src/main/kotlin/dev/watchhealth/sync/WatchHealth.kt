@@ -10,6 +10,7 @@ import androidx.health.connect.client.permission.HealthPermission
 import androidx.health.connect.client.records.*
 import androidx.health.connect.client.records.metadata.DataOrigin
 import androidx.health.connect.client.request.AggregateGroupByDurationRequest
+import androidx.health.connect.client.request.AggregateGroupByPeriodRequest
 import androidx.health.connect.client.request.AggregateRequest
 import androidx.health.connect.client.request.ReadRecordsRequest
 import androidx.health.connect.client.time.TimeRangeFilter
@@ -20,6 +21,7 @@ import java.math.RoundingMode
 import java.time.Duration
 import java.time.Instant
 import java.time.LocalDate
+import java.time.Period
 import java.time.format.DateTimeFormatter
 import java.time.temporal.ChronoUnit
 import kotlin.coroutines.cancellation.CancellationException
@@ -165,15 +167,18 @@ object WatchHealth {
         }
     }
 
-    private fun day(instant: Instant): LocalDate = instant.atZone(SyncWorker.TAIPEI).toLocalDate()
-    private fun time(instant: Instant): String = TIME.format(instant.atZone(SyncWorker.TAIPEI))
-    private fun startOfDay(date: LocalDate): Instant = date.atStartOfDay(SyncWorker.TAIPEI).toInstant()
+    private fun day(instant: Instant): LocalDate = instant.atZone(SyncWorker.zone()).toLocalDate()
+    private fun time(instant: Instant): String = TIME.format(instant.atZone(SyncWorker.zone()))
+    private fun startOfDay(date: LocalDate): Instant = date.atStartOfDay(SyncWorker.zone()).toInstant()
+    /** Start of the local clock hour, so zones like +05:30 and +05:45 get their own hours. */
+    private fun hourOf(instant: Instant): Instant =
+        instant.atZone(SyncWorker.zone()).truncatedTo(ChronoUnit.HOURS).toInstant()
 
     private fun num(value: Double, places: Int): String? =
         if (!value.isFinite()) null
         else BigDecimal(value).setScale(places, RoundingMode.HALF_UP).stripTrailingZeros().toPlainString()
 
-    /** Oldest Taipei day that any granted type has a record for, or null when nothing is readable. */
+    /** Oldest local day that any granted type has a record for, or null when nothing is readable. */
     @JvmStatic
     fun earliestDay(context: Context): LocalDate? = runBlocking {
         val client = HealthConnectClient.getOrCreate(context)
@@ -217,7 +222,7 @@ object WatchHealth {
     /** Readings without an aggregate that also get an hourly average. */
     private val HOURLY_STATS = setOf("hrv_rmssd_avg_ms", "spo2", "respiratory_rate_avg_brpm", "skin_temp_delta_avg_c")
 
-    /** Daily summaries, hourly rows and events for Taipei days [from, to]; keep a range to about a month. */
+    /** Daily summaries, hourly rows and events for local days [from, to]; keep a range to about a month. */
     @JvmStatic
     fun collect(context: Context, from: LocalDate, to: LocalDate, today: LocalDate): HealthBatch = runBlocking {
         val client = HealthConnectClient.getOrCreate(context)
@@ -225,7 +230,6 @@ object WatchHealth {
         fun has(type: KClass<out Record>) = read(type) in granted
         val start = startOfDay(from)
         val end = startOfDay(to.plusDays(1))
-        val range = TimeRangeFilter.between(start, end)
         val values = sortedMapOf<LocalDate, MutableMap<String, String>>()
         val stats = HashMap<Pair<LocalDate, String>, Stat>()
         val hours = sortedMapOf<Instant, MutableMap<String, String>>()
@@ -244,14 +248,14 @@ object WatchHealth {
             if (!value.isFinite()) return
             stats.getOrPut(day(at) to key) { Stat() }.add(value, at)
             if (key in HOURLY_STATS && at >= start && at < end)
-                hourStats.getOrPut(at.truncatedTo(ChronoUnit.HOURS) to key) { Stat() }.add(value, at)
+                hourStats.getOrPut(hourOf(at) to key) { Stat() }.add(value, at)
         }
-        // Taipei is a whole number of hours from UTC, so UTC hours are Taipei clock hours.
+        // Minutes per local clock hour.
         fun spread(begin: Instant, until: Instant, key: String) {
             var t = maxOf(begin, start)
             val stop = minOf(until, end)
             while (t < stop) {
-                val hour = t.truncatedTo(ChronoUnit.HOURS)
+                val hour = hourOf(t)
                 val next = minOf(hour.plus(Duration.ofHours(1)), stop)
                 clock.merge(hour to key, Duration.between(t, next).seconds / 60.0) { a, b -> a + b }
                 t = next
@@ -276,7 +280,7 @@ object WatchHealth {
         }
         suspend fun each(type: KClass<out Record>, since: Instant, block: (Record) -> Unit) = eachIn(type, since, end, block)
 
-        // Totals and averages that Health Connect computes per Taipei day (fixed +08:00, no DST).
+        // Totals and averages that Health Connect computes per local calendar day (DST days included).
         val metrics = mutableSetOf<AggregateMetric<*>>()
         if (has(StepsRecord::class)) metrics.add(StepsRecord.COUNT_TOTAL)
         if (has(DistanceRecord::class)) metrics.add(DistanceRecord.DISTANCE_TOTAL)
@@ -300,11 +304,13 @@ object WatchHealth {
             metrics.add(NutritionRecord.TOTAL_FAT_TOTAL)
         }
         if (metrics.isNotEmpty()) {
-            val groups = client.aggregateGroupByDuration(
-                AggregateGroupByDurationRequest(metrics = metrics, timeRangeFilter = range, timeRangeSlicer = Duration.ofDays(1))
+            val groups = client.aggregateGroupByPeriod(
+                AggregateGroupByPeriodRequest(metrics = metrics,
+                    timeRangeFilter = TimeRangeFilter.between(from.atStartOfDay(), to.plusDays(1).atStartOfDay()),
+                    timeRangeSlicer = Period.ofDays(1))
             )
             for (group in groups) {
-                val d = day(group.startTime)
+                val d = group.startTime.toLocalDate()
                 val r = group.result
                 put(d, "steps", r[StepsRecord.COUNT_TOTAL]?.toString())
                 put(d, "distance_m", r[DistanceRecord.DISTANCE_TOTAL]?.let { num(it.inMeters, 1) })
@@ -341,7 +347,7 @@ object WatchHealth {
             )
             week = weekEnd
             for (group in groups) {
-                val h = group.startTime.truncatedTo(ChronoUnit.HOURS)
+                val h = hourOf(group.startTime)
                 val r = group.result
                 hput(h, "steps", r[StepsRecord.COUNT_TOTAL]?.takeIf { it > 0 }?.toString())
                 hput(h, "distance_m", r[DistanceRecord.DISTANCE_TOTAL]?.takeIf { it.inMeters > 0 }?.let { num(it.inMeters, 1) })

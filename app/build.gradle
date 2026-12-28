@@ -4,6 +4,11 @@ plugins {
     // Kotlin Gradle plugin on the classpath (applied by AGP, not here).
     id 'org.jetbrains.kotlin.android' version '2.4.21' apply false
 }
+
+// Release signing comes from environment variables or ~/.gradle/gradle.properties, never from the repo:
+// WATCH_RELEASE_STORE_FILE, WATCH_RELEASE_STORE_PASSWORD, WATCH_RELEASE_KEY_ALIAS, WATCH_RELEASE_KEY_PASSWORD.
+def releaseValue = { String name -> System.getenv(name) ?: (project.findProperty(name) as String) }
+def releaseStore = releaseValue('WATCH_RELEASE_STORE_FILE')
 android {
     namespace 'dev.watchhealth.sync'
     compileSdk 37
@@ -11,8 +16,8 @@ android {
         applicationId 'dev.watchhealth.sync'
         minSdk 31
         targetSdk 36
-        versionCode 5
-        versionName '0.5'
+        versionCode 6
+        versionName '0.6'
         manifestPlaceholders = [watchAppLabel: '@string/app_name']
     }
     androidResources {
@@ -29,6 +34,14 @@ android {
             keyAlias 'androiddebugkey'
             keyPassword 'android'
         }
+        if (releaseStore) {
+            release {
+                storeFile file(releaseStore)
+                storePassword releaseValue('WATCH_RELEASE_STORE_PASSWORD')
+                keyAlias releaseValue('WATCH_RELEASE_KEY_ALIAS')
+                keyPassword releaseValue('WATCH_RELEASE_KEY_PASSWORD')
+            }
+        }
     }
     buildTypes {
         debug {
@@ -36,6 +49,10 @@ android {
             applicationIdSuffix '.preview'
             versionNameSuffix '-preview'
             manifestPlaceholders = [watchAppLabel: '@string/app_name_preview']
+        }
+        release {
+            // Unsigned unless the release key variables are set; Play App Signing re-signs the upload.
+            if (releaseStore) signingConfig signingConfigs.release
         }
     }
     compileOptions {

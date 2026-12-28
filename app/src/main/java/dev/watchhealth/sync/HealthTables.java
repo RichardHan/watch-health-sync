@@ -9,7 +9,7 @@ import java.util.Set;
 
 /**
  * Sheet layout meant for other programs to read. Column names never change meaning; new
- * columns are only ever appended on the right. Every timestamp is Asia/Taipei (+08:00).
+ * columns are only ever appended on the right. Every date and hour is in the phone's time zone and every timestamp carries its UTC offset.
  */
 final class HealthTables {
     static final String DAILY = "Daily";
@@ -26,9 +26,9 @@ final class HealthTables {
 
     /** name, unit, description, source (Health Connect record type and how it is combined) */
     static final String[][] DAILY_COLUMNS = {
-            {"date", "YYYY-MM-DD", "Calendar day in Asia/Taipei (UTC+08:00). Unique key of the row.", "app (row key)"},
-            {"day_complete", "boolean", "FALSE while the day is still running (today), TRUE once the Taipei day has ended.", "app (computed by Watch Health Sync)"},
-            {"updated_at", "ISO 8601 +08:00", "When the app last changed a value in this row.", "app (computed by Watch Health Sync)"},
+            {"date", "YYYY-MM-DD", "Calendar day in the phone's time zone (see the about row). Unique key of the row.", "app (row key)"},
+            {"day_complete", "boolean", "FALSE while the day is still running (today), TRUE once the local day has ended.", "app (computed by Watch Health Sync)"},
+            {"updated_at", "ISO 8601 with offset", "When the app last changed a value in this row.", "app (computed by Watch Health Sync)"},
             {"steps", "count", "Total steps. Health Connect removes duplicates between apps by its app priority.", "StepsRecord (Health Connect daily aggregate COUNT_TOTAL)"},
             {"distance_m", "m", "Total distance.", "DistanceRecord (daily aggregate DISTANCE_TOTAL)"},
             {"floors", "count", "Floors climbed.", "FloorsClimbedRecord (daily aggregate FLOORS_CLIMBED_TOTAL)"},
@@ -85,9 +85,9 @@ final class HealthTables {
 
     /** name, unit, description, source (Health Connect record type and how it is combined) */
     static final String[][] HOURLY_COLUMNS = {
-            {"hour", "ISO 8601 +08:00", "Start of the clock hour in Asia/Taipei, for example 2026-12-13T05:00:00+08:00. Unique key of the row; the hour runs to the next full hour.", "app (row key)"},
+            {"hour", "ISO 8601 with offset", "Start of the clock hour in the phone's time zone, for example 2026-12-13T05:00:00+08:00. Unique key of the row; the hour runs to the next full hour.", "app (row key)"},
             {"hour_complete", "boolean", "FALSE while the hour is still running, TRUE once it has ended.", "app (computed by Watch Health Sync)"},
-            {"updated_at", "ISO 8601 +08:00", "When the app last changed a value in this row.", "app (computed by Watch Health Sync)"},
+            {"updated_at", "ISO 8601 with offset", "When the app last changed a value in this row.", "app (computed by Watch Health Sync)"},
             {"steps", "count", "Steps in this hour. Health Connect removes duplicates between apps by its app priority.", "StepsRecord (hourly aggregate COUNT_TOTAL)"},
             {"distance_m", "m", "Distance in this hour.", "DistanceRecord (hourly aggregate DISTANCE_TOTAL)"},
             {"floors", "count", "Floors climbed in this hour.", "FloorsClimbedRecord (hourly aggregate FLOORS_CLIMBED_TOTAL)"},
@@ -117,8 +117,8 @@ final class HealthTables {
     static final String[][] EVENT_COLUMNS = {
             {"event_id", "text", "Health Connect record id. Unique key; stays the same when the record is revised.", "app (row key)"},
             {"type", "text", "exercise, sleep, weight, body_fat, blood_pressure, blood_glucose, body_temperature or vo2max.", "app, from the record type named in type"},
-            {"start", "ISO 8601 +08:00", "Start time (or measurement time) in Asia/Taipei.", "app, from the record type named in type"},
-            {"end", "ISO 8601 +08:00", "End time for sessions; same as start for single readings.", "app, from the record type named in type"},
+            {"start", "ISO 8601 with offset", "Start time (or measurement time) in the phone's time zone.", "app, from the record type named in type"},
+            {"end", "ISO 8601 with offset", "End time for sessions; same as start for single readings.", "app, from the record type named in type"},
             {"duration_min", "min", "Session length for exercise and sleep.", "app, from the record type named in type"},
             {"value", "see unit", "Main value: asleep minutes for sleep, the reading for measurements.", "app, from the record type named in type"},
             {"unit", "text", "Unit of value.", "app, from the record type named in type"},
@@ -186,33 +186,35 @@ final class HealthTables {
         }
     }
 
-    static final String README = "README. This spreadsheet is written by Watch Health Sync (an Android app) from Android Health Connect, "
+    static String readme(String zone) {
+        return "README. This spreadsheet is written by Watch Health Sync (an Android app) from Android Health Connect, "
             + "which gets its data from Samsung Health and the Galaxy Watch. It belongs to one person and is meant for any AI or program to read and analyze. "
             + "Tabs: Daily = one row per day; Hourly = one row per clock hour that has data; Events = one row per sleep session, exercise session or spot measurement; "
             + "Schema = this tab, one row per column of the other tabs. "
-            + "Time zone: every date and time is Asia/Taipei (UTC+08:00, no daylight saving). "
+            + "Time zone: dates and hours follow the phone's time zone, " + zone + ", when they were written; every timestamp carries its UTC offset. "
             + "A blank cell means no data, never zero. Rows are keyed by their first column and updated in place, so a day or hour appears once. "
             + "Columns are never renamed or removed; new columns are only added on the right. "
             + "Schema columns: unit and description explain the value; source names the Health Connect record type and how values are combined; "
             + "provided_now is yes (this phone wrote a value in the last " + Coverage.RECENT_DAYS + " days), stopped (only older values), "
             + "never (no value written yet), not_permitted (the record type is not allowed in Health Connect), or always (row keys and app columns); "
-            + "first_date and last_date are the first and last Taipei dates with a value. "
+            + "first_date and last_date are the first and last local dates with a value. "
             + "Columns marked never or not_permitted stay in the sheet because other readers find columns by name; skip them in analysis. "
             + "Daily.missing_data lists the kinds of daily watch data (steps, heart rate, sleep, SpO2 and so on) with no record that day, or none; "
             + "a day the watch recorded nothing still has a row, with missing_data listing every kind. "
             + "Sleep in Daily counts on the date you woke up; sleep in Hourly is by clock time. Heart-rate samples are summarized, never copied raw. "
             + "Samsung Health does not write resting heart rate, heart rate variability (HRV) or respiratory rate to Health Connect, so with a Galaxy Watch "
             + "resting_hr_bpm, hrv_rmssd_avg_ms and respiratory_rate_avg_brpm stay blank; resting_hr_est_bpm is this app's resting heart-rate estimate from heart rate during sleep. HRV is not available.";
+    }
 
     static List<List<String>> schemaRows() { return schemaRows(null); }
 
     static List<List<String>> schemaRows(PhoneInfo phone) {
         List<List<String>> rows = new ArrayList<>();
-        rows.add(note("about", "*", README));
-        rows.add(note("tab.Daily", DAILY, "One row per Taipei calendar day, from the oldest day Health Connect can read until today. Today's row keeps changing until day_complete is TRUE."));
+        rows.add(note("about", "*", readme(java.time.ZoneId.systemDefault().getId())));
+        rows.add(note("tab.Daily", DAILY, "One row per local calendar day, from the oldest day Health Connect can read until today. Today's row keeps changing until day_complete is TRUE."));
         rows.add(note("tab.Events", EVENTS, "One row per exercise session, sleep session and spot measurement (weight, body fat, blood pressure, glucose, temperature, VO2 max), sorted by start."));
         rows.add(note("tab.Watch summaries", "Watch summaries", "Legacy. Older 3-day prototype tab with real data; no longer updated. Use Daily."));
-        rows.add(note("tab.Hourly", HOURLY, "One row per Taipei clock hour that has any reading, from the oldest day Health Connect can read until now. Hours with no data have no row. How often a value appears depends on how often the watch measured. Every hour is kept; only past " + HOURLY_MAX_ROWS + " rows (about 22 years, near the spreadsheet's cell limit) are the oldest rows deleted."));
+        rows.add(note("tab.Hourly", HOURLY, "One row per local clock hour that has any reading, from the oldest day Health Connect can read until now. Hours with no data have no row. How often a value appears depends on how often the watch measured. Every hour is kept; only past " + HOURLY_MAX_ROWS + " rows (about 22 years, near the spreadsheet's cell limit) are the oldest rows deleted."));
         rows.add(note("tab.Synthetic summaries", "Synthetic summaries", "Legacy test tab with made-up sample numbers from an early app build, not real health data. No longer updated; ignore it in analysis."));
         rows.add(note("tab.Schema", SCHEMA, "This tab. The about row is the README; provided_now, first_date and last_date are refreshed on every sync."));
         addColumns(rows, DAILY, DAILY_COLUMNS, phone);

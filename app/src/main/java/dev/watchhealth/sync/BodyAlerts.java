@@ -34,7 +34,7 @@ final class BodyAlerts {
     static void afterSync(Context context, boolean manual) {
         SharedPreferences state = SyncWorker.prefs(context);
         if (!state.getBoolean("realEnabled", false)) return;
-        LocalDate today = LocalDate.now(SyncWorker.TAIPEI);
+        LocalDate today = LocalDate.now(SyncWorker.zone());
         // Wait until the history backfill has caught up, so the check reads settled data.
         String next = state.getString("bfNext", "");
         if (next.isEmpty() || !LocalDate.parse(next).isAfter(today)) return;
@@ -50,7 +50,7 @@ final class BodyAlerts {
     /** Reads Health Connect, notifies about new runs and returns the line shown in the app. */
     static String run(Context context) {
         SharedPreferences state = SyncWorker.prefs(context);
-        LocalDate today = LocalDate.now(SyncWorker.TAIPEI);
+        LocalDate today = LocalDate.now(SyncWorker.zone());
         HealthBatch batch = WatchHealth.collect(context, today.minusDays(BodyAlert.DAYS_NEEDED - 1), today, today);
         TreeMap<LocalDate, BodyAlert.Day> days = BodyAlert.days(HealthTables.dailyHeader(), batch.daily);
         List<BodyAlert.Finding> found = BodyAlert.check(days, today);
