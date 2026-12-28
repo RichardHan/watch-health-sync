@@ -45,8 +45,7 @@ final class OAuthClientInfo {
 
     static String setupText(Context context) {
         String sha1 = sha1(context);
-        return "Google Cloud Android OAuth client must match this installed APK:\n"
-                + "Package: " + context.getPackageName() + "\n"
-                + "SHA-1: " + (sha1.isEmpty() ? "unavailable" : sha1);
+        return context.getString(R.string.oauth_setup, context.getPackageName(),
+                sha1.isEmpty() ? context.getString(R.string.oauth_unavailable) : sha1);
     }
 }

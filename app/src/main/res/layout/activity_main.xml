@@ -61,7 +61,7 @@
                         style="@style/Widget.WatchHealth.CardIcon"
                         android:backgroundTint="?attr/colorPrimary"
                         android:src="@drawable/ic_sync"
-                        android:tint="?attr/colorOnPrimary" />
+                        app:tint="?attr/colorOnPrimary" />
 
                     <TextView
                         style="@style/Widget.WatchHealth.CardTitle"
@@ -126,12 +126,13 @@
 
                     <com.google.android.material.button.MaterialButton
                         android:id="@+id/real_stop"
-                        style="@style/Widget.Material3.Button.TextButton"
+                        style="@style/Widget.Material3.Button.OutlinedButton"
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
                         android:layout_marginStart="8dp"
                         android:text="@string/sync_stop"
-                        android:textColor="?attr/colorOnPrimaryContainer" />
+                        android:textColor="?attr/colorOnPrimaryContainer"
+                        app:strokeColor="?attr/colorOnPrimaryContainer" />
                 </LinearLayout>
             </LinearLayout>
         </com.google.android.material.card.MaterialCardView>
@@ -204,7 +205,7 @@
                         style="@style/Widget.WatchHealth.CardIcon"
                         android:backgroundTint="?attr/colorTertiaryContainer"
                         android:src="@drawable/ic_sparkle"
-                        android:tint="?attr/colorOnTertiaryContainer" />
+                        app:tint="?attr/colorOnTertiaryContainer" />
 
                     <TextView
                         style="@style/Widget.WatchHealth.CardTitle"
@@ -410,7 +411,7 @@
 
                     <com.google.android.material.button.MaterialButton
                         android:id="@+id/body_check"
-                        style="@style/Widget.Material3.Button.TextButton"
+                        style="@style/Widget.Material3.Button.OutlinedButton"
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
                         android:layout_marginStart="8dp"
@@ -441,7 +442,7 @@
                         style="@style/Widget.WatchHealth.CardIcon"
                         android:backgroundTint="?attr/colorSurfaceContainerHighest"
                         android:src="@drawable/ic_code"
-                        android:tint="?attr/colorOnSurfaceVariant" />
+                        app:tint="?attr/colorOnSurfaceVariant" />
 
                     <TextView
                         style="@style/Widget.WatchHealth.CardTitle"
@@ -547,14 +548,15 @@
 
                         <com.google.android.material.button.MaterialButton
                             android:id="@+id/test_run"
-                            style="@style/Widget.Material3.Button.TextButton"
+                            style="@style/Widget.Material3.Button.OutlinedButton"
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
                             android:text="@string/test_sync_now" />
 
                         <com.google.android.material.button.MaterialButton
                             android:id="@+id/test_delayed"
-                            style="@style/Widget.Material3.Button.TextButton"
+                            style="@style/Widget.Material3.Button.OutlinedButton"
+                            android:layout_marginStart="8dp"
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
                             android:text="@string/test_in_a_minute" />
