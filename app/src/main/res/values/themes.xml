@@ -54,6 +54,9 @@
         <item name="android:textColor">?attr/colorOnSurfaceVariant</item>
     </style>
 
+    <!-- Parent of the app's own widget styles below (named by dots). -->
+    <style name="Widget.WatchHealth" parent="" />
+
     <!-- Round tinted icon at the start of a card title. -->
     <style name="Widget.WatchHealth.CardIcon">
         <item name="android:layout_width">40dp</item>
