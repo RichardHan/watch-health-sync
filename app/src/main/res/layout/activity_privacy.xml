@@ -34,6 +34,15 @@
                 android:textColor="?attr/colorOnSurface"
                 android:textIsSelectable="true" />
 
+            <com.google.android.material.button.MaterialButton
+                android:id="@+id/full_policy"
+                style="@style/Widget.Material3.Button.OutlinedButton"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginHorizontal="20dp"
+                android:text="@string/privacy_full"
+                app:icon="@drawable/ic_open" />
+
             <TextView
                 android:id="@+id/version"
                 android:layout_width="match_parent"

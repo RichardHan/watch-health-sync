@@ -96,6 +96,14 @@ fixed key in `app/signing/`, so later preview APKs install over this one.
 
 ## Release build for Google Play
 
+The public homepage and privacy policy live in `docs/` and are served by GitHub Pages (repo Settings › Pages › Deploy from a branch › `main` / `docs`):
+
+- Homepage: https://richardhan.github.io/watch-health-sync/ (Traditional Chinese: `zh-TW/`)
+- Privacy policy, for the Play listing: https://richardhan.github.io/watch-health-sync/privacy.html (Traditional Chinese: `zh-TW/privacy.html`)
+
+The in-app **Privacy** screen has a **Full privacy policy** button that opens the page in the phone's language.
+
+
 Release builds use package `io.github.richardhan.watchhealth` (the reverse of `richardhan.github.io`; a package name can't change after the first Play upload) and are signed only when these four values are set as environment variables or in `~/.gradle/gradle.properties`. No key or password belongs in this repository.
 
 ```
