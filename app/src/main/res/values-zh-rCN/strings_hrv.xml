@@ -1,0 +1,38 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Watch HRV experiment (HrvActivity, HrvCard). -->
+<resources>
+    <string name="hrv_title">手表 HRV（试验）</string>
+    <string name="hrv_card_empty">还没有数据，先在手表上测一次。</string>
+    <string name="hrv_open">打开</string>
+    <string name="hrv_value">HRV %d ms</string>
+    <string name="hrv_measure">请手表测一次</string>
+    <string name="hrv_asking">正在通知手表&#8230;</string>
+    <string name="hrv_asked">已通知手表，约 90 秒后会有结果。</string>
+    <string name="hrv_no_watch">没有连上的手表，请确认手表已配对、在旁边。</string>
+    <string name="hrv_baseline">你平时：%1$d ms（%2$d 次的数据）</string>
+    <string name="hrv_learning">正在了解你的平时值：%1$d / %2$d 次</string>
+    <string name="hrv_when">%1$s · 屏幕%2$s</string>
+    <string name="hrv_screen_on">开着</string>
+    <string name="hrv_screen_off">关着</string>
+    <string name="hrv_screen_changed">中途关掉</string>
+    <string name="hrv_stress_low">压力估计：低（%d）</string>
+    <string name="hrv_stress_medium">压力估计：中（%d）</string>
+    <string name="hrv_stress_high">压力估计：高（%d）</string>
+    <string name="hrv_stress_learning">压力估计：数据还不够</string>
+    <string name="hrv_result_no_data">没收到心跳数据</string>
+    <string name="hrv_result_no_ibi">没有心跳间隔</string>
+    <string name="hrv_result_not_worn">手表没戴好</string>
+    <string name="hrv_result_too_few">可用的心跳太少</string>
+    <string name="hrv_result_permission">还没允许读心率</string>
+    <string name="hrv_result_blocked">手表拦住了</string>
+    <string name="hrv_result_failed">没测成功</string>
+    <string name="hrv_test_title">屏幕关着测得到吗？</string>
+    <string name="hrv_stats">屏幕关着：成功 %1$d / %2$d 次
+屏幕开着：成功 %3$d / %4$d 次</string>
+    <string name="hrv_no_readings">还没有数据。</string>
+    <string name="hrv_method">怎么算：手表记录约 90 秒的心跳间隔，去掉不准的心跳后算出 HRV。压力估计是跟你最近 14 天比，HRV 比平时低越多，分数越高。只是估计，不是医疗数据。</string>
+    <string name="hrv_no_app">手表上还没装 HRV 测量 App，装好后再按。</string>
+    <string name="hrv_send_failed">没通知到手表，请再按一次。</string>
+    <string name="hrv_arrived">收到手表的结果了。</string>
+    <string name="hrv_no_answer">手表没有回应。打开手表上的 HRV 测量 App 看看，或再按一次。</string>
+</resources>

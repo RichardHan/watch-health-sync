@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">HRV 量測</string>
+    <string name="title">HRV</string>
+    <string name="value_ms">%d ms</string>
+    <string name="measure">量一次</string>
+    <string name="auto_off">定時量：關</string>
+    <string name="auto_every">定時量：每 %d 分鐘</string>
+    <string name="allow_background">允許螢幕關著也量</string>
+    <string name="measuring">正在量，約 90 秒，手別動</string>
+    <string name="notification_channel">量測</string>
+    <string name="no_reading">還沒有資料</string>
+    <string name="last_line">%1$s · 螢幕%2$s\n%3$s</string>
+    <string name="screen_on">開著</string>
+    <string name="screen_off">關著</string>
+    <string name="screen_mixed">中途關掉</string>
+    <string name="stats">螢幕關著：成功 %1$d / %2$d 次\n螢幕開著：成功 %3$d / %4$d 次</string>
+    <string name="hint_keep_still">量的時候別動，結果會傳到手機。</string>
+    <string name="hint_no_sdk">這版沒有 Samsung SDK，可能量不到心跳間隔。</string>
+    <string name="result_ok">成功</string>
+    <string name="result_no_data">沒收到心跳資料</string>
+    <string name="result_no_ibi">有心率，但沒有心跳間隔</string>
+    <string name="result_not_worn">手錶沒戴好</string>
+    <string name="result_too_few">可用的心跳太少</string>
+    <string name="result_no_permission">請先允許讀取心率</string>
+    <string name="result_no_sensor">這支錶沒有可用的感測器</string>
+    <string name="result_start_blocked">手錶擋住了定時量測</string>
+    <string name="result_developer_mode">請打開 Health Sensor Service 的開發人員模式</string>
+    <string name="result_other">沒量成功（%s）</string>
+</resources>
