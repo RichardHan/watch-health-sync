@@ -16,9 +16,49 @@ jobs:
           distribution: temurin
           java-version: '17'
       - run: '"$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-37.0" "build-tools;37.0.0"'
+      # Samsung Health Data SDK for the energy score. The repo is public, so the file is not committed:
+      # the secret SAMSUNG_SDK_URL holds a private download link (Samsung's zip or the .aar itself).
+      # Without the secret the build skips it and the app works from Health Connect alone.
+      - name: Samsung Health Data SDK (optional)
+        env:
+          SAMSUNG_SDK_URL: ${{ secrets.SAMSUNG_SDK_URL }}
+        run: |
+          if [ -z "$SAMSUNG_SDK_URL" ]; then echo "No SAMSUNG_SDK_URL secret: building without the Samsung SDK."; exit 0; fi
+          mkdir -p /tmp/shd/x app/libs
+          curl -fsSL "$SAMSUNG_SDK_URL" -o /tmp/shd/download
+          if unzip -l /tmp/shd/download | grep -q 'classes.jar'; then
+            cp /tmp/shd/download app/libs/samsung-health-data-api.aar
+          else
+            unzip -q -o /tmp/shd/download -d /tmp/shd/x
+            find /tmp/shd/x -name 'samsung-health-data-api*.aar' -exec cp {} app/libs/ \;
+          fi
+          ls app/libs/samsung-health-data-api*.aar
+      # Samsung Health Sensor SDK for the watch HRV app (wear module), the same way: the secret
+      # SAMSUNG_SENSOR_SDK_URL holds a private download link (the .aar or Samsung's zip).
+      # Without it the watch app is built against a stand-in and can't measure on a Galaxy Watch.
+      - name: Samsung Health Sensor SDK (optional)
+        env:
+          SAMSUNG_SENSOR_SDK_URL: ${{ secrets.SAMSUNG_SENSOR_SDK_URL }}
+        run: |
+          if [ -z "$SAMSUNG_SENSOR_SDK_URL" ]; then echo "No SAMSUNG_SENSOR_SDK_URL secret: watch app built without the Samsung SDK."; exit 0; fi
+          mkdir -p /tmp/shs/x wear/libs
+          curl -fsSL "$SAMSUNG_SENSOR_SDK_URL" -o /tmp/shs/download
+          if unzip -l /tmp/shs/download | grep -q 'classes.jar'; then
+            cp /tmp/shs/download wear/libs/samsung-health-sensor-api.aar
+          else
+            unzip -q -o /tmp/shs/download -d /tmp/shs/x
+            find /tmp/shs/x -name 'samsung-health-sensor-api*.aar' -exec cp {} wear/libs/samsung-health-sensor-api.aar \;
+          fi
+          ls -la wear/libs/samsung-health-sensor-api.aar
       - run: ./gradlew :app:lintDebug :app:testDebugUnitTest :app:assembleDebug
       - uses: actions/upload-artifact@v4
         with:
           name: watch-health-sync-debug-${{ github.sha }}
           path: app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
+      # The watch HRV app (install on the watch with adb; see README, "Watch HRV experiment").
+      - uses: actions/upload-artifact@v4
+        with:
+          name: watch-hrv-app-${{ github.sha }}
+          path: wear/build/outputs/apk/debug/wear-debug.apk
           if-no-files-found: error
