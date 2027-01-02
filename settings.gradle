@@ -5,3 +5,5 @@ dependencyResolutionManagement {
 }
 rootProject.name = 'WatchHealthSync'
 include ':app'
+// Watch HRV experiment: Galaxy Watch app, shared HRV math, and a compile-only stand-in for Samsung's SDK.
+include ':wear', ':hrv', ':samsung-sdk-stub'

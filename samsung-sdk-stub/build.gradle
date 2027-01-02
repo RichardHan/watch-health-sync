@@ -1,0 +1,14 @@
+// Compile-time stand-in for the Samsung Health Sensor SDK (samsung-health-sensor-api.aar), which
+// Samsung's license does not let us publish here. Only the classes and methods the watch app calls,
+// as documented in Samsung's API reference. Never packaged: the watch app uses it compileOnly when
+// wear/libs/samsung-health-sensor-api.aar is missing, and then reports that the SDK is missing.
+plugins { id 'com.android.library' }
+android {
+    namespace 'dev.watchhealth.sdkstub'
+    compileSdk 37
+    defaultConfig { minSdk 30 }
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+}

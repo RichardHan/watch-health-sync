@@ -56,6 +56,36 @@ The phone notifies you when sleep or resting heart rate stays off your own usual
 - Both values count on the wake date, so last night counts as soon as the watch syncs. A day with no value breaks the run. One notification per run.
 - Checked after a real sync at most every 6 hours (and after **Sync now**), once the history backfill has finished.
 
+## Watch HRV experiment (preview builds, self-use)
+
+Samsung Health does not share HRV or stress with other apps, so the `wear` module is a small Galaxy Watch
+(Watch4 or later) app that measures inter-beat intervals itself with the Samsung Health Sensor SDK
+(`HEART_RATE_CONTINUOUS` tracker), computes HRV and sends each reading to the phone app over the
+Wearable Data Layer. Only preview (debug) builds take part: the watch app uses the preview package
+`dev.watchhealth.sync.preview` and the same preview key, which the Data Layer requires. The Google
+Play build has no Wear library and never shows the watch screen.
+
+- **A reading:** about 90 seconds in a short foreground service, started from the watch ("Measure now"),
+  from the phone ("Ask watch to measure") or by an exact alarm every 15, 30 or 60 minutes. Failed
+  readings are kept too, with the reason and whether the screen was on, off or turned off.
+- **HRV:** beats the watch flags as bad, beats outside 300-2000 ms, and beats more than 20% away from the
+  median of their neighbours are dropped. RMSSD uses only pairs of neighbouring kept beats; SDNN and mean
+  heart rate come from the kept beats. At least 30 pairs are needed (`hrv/HrvMath`).
+- **Stress estimate (not medical):** the reading's log RMSSD against the median of the earlier usable
+  readings of the last 14 days (at least 10), spread = 1.4826 x MAD (at least 0.15). Score = 30 - 30 x z,
+  0-100: low under 40, medium 40-69, high 70+ (`hrv/Stress`).
+- **Sheet:** an `HRV` tab, one row per reading, written after each successful sync.
+
+Samsung's SDK license doesn't allow publishing the SDK here, so CI builds the watch app against a
+compile-only stand-in (`samsung-sdk-stub`) and that build can't measure on a Galaxy Watch. For a real
+watch APK, download the SDK from Samsung, put `samsung-health-sensor-api.aar` in `wear/libs/`
+(git-ignored) and run `./gradlew :wear:assembleDebug`; the APK is `wear/build/outputs/apk/debug/wear-debug.apk`.
+
+On the watch: turn on Developer options (Settings > About watch > Software, tap Software version 5 times),
+ADB debugging and Wireless debugging; in Settings > Apps > Health Sensor Service (or Health Platform), tap
+the title about 10 times, then turn on Developer mode. Pair and install from a computer on the same Wi-Fi:
+`adb pair <ip>:<pair-port>`, `adb connect <ip>:<port>`, `adb install -r wear-debug.apk`.
+
 ## Try the debug APK
 
 1. Download the APK artifact from a successful **Android debug APK** GitHub Actions run, extract the ZIP, and install `app-debug.apk` on Android 12 or later. GitHub requires sign-in for artifact downloads. Each CI run uses a new debug signing certificate. For repeated OAuth tests, use local builds signed with the same local debug keystore.

@@ -1,0 +1,6 @@
+// Plain Java: HRV math shared by the phone app and the watch app, unit tested from :app.
+plugins { id 'java-library' }
+java {
+    sourceCompatibility = JavaVersion.VERSION_17
+    targetCompatibility = JavaVersion.VERSION_17
+}

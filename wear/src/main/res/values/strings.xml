@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">HRV Watch</string>
+    <string name="title">HRV</string>
+    <string name="value_ms">%d ms</string>
+    <string name="measure">Measure now</string>
+    <string name="auto_off">Timed: off</string>
+    <string name="auto_every">Timed: every %d min</string>
+    <string name="allow_background">Allow with screen off</string>
+    <string name="measuring">Measuring, about 90 s. Keep still.</string>
+    <string name="notification_channel">Readings</string>
+    <string name="no_reading">No reading yet</string>
+    <string name="last_line">%1$s · screen %2$s\n%3$s</string>
+    <string name="screen_on">on</string>
+    <string name="screen_off">off</string>
+    <string name="screen_mixed">turned off</string>
+    <string name="stats">Screen off: %1$d of %2$d worked\nScreen on: %3$d of %4$d worked</string>
+    <string name="hint_keep_still">Sit still while it measures. Readings go to your phone.</string>
+    <string name="hint_no_sdk">This build has no Samsung SDK, so it may not get beat data.</string>
+    <string name="result_ok">Worked</string>
+    <string name="result_no_data">No heart data came in</string>
+    <string name="result_no_ibi">Heart rate, but no beat gaps</string>
+    <string name="result_not_worn">Watch not on the wrist</string>
+    <string name="result_too_few">Too few clean beats</string>
+    <string name="result_no_permission">Allow heart rate first</string>
+    <string name="result_no_sensor">No sensor for this on the watch</string>
+    <string name="result_start_blocked">The watch blocked the timed reading</string>
+    <string name="result_developer_mode">Turn on developer mode in Health Sensor Service</string>
+    <string name="result_other">Did not work (%s)</string>
+</resources>

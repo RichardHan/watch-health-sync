@@ -121,6 +121,7 @@ public final class MainActivity extends AppCompatActivity {
         View.OnClickListener openAi = v -> startActivity(new Intent(this, AnalysisActivity.class));
         findViewById(R.id.ai_card).setOnClickListener(openAi);
         findViewById(R.id.ai_open).setOnClickListener(openAi);
+        HrvCard.attach(this, findViewById(R.id.content), R.id.ai_card);
 
         requestHealth = WatchHealth.register(this, true, () -> {
             SharedPreferences.Editor edit = state.edit()

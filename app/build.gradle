@@ -1,8 +1,6 @@
 plugins {
-    id 'com.android.application' version '9.5.0'
-    // AGP's built-in Kotlin compiler is 2.2; ML Kit GenAI is built with Kotlin 2.4, so put a newer
-    // Kotlin Gradle plugin on the classpath (applied by AGP, not here).
-    id 'org.jetbrains.kotlin.android' version '2.4.21' apply false
+    // Versions are in the root build.gradle.
+    id 'com.android.application'
 }
 
 // Release signing comes from environment variables or ~/.gradle/gradle.properties, never from the repo:
@@ -70,6 +68,9 @@ dependencies {
     implementation 'org.jetbrains.kotlinx:kotlinx-coroutines-android:1.11.0'
     implementation 'androidx.work:work-runtime:2.12.0'
     implementation 'com.google.android.gms:play-services-auth:22.0.0'
+    implementation project(':hrv')
+    // Watch HRV experiment: only preview (debug) builds talk to the watch app; the Play build has no Wear library.
+    debugImplementation 'com.google.android.gms:play-services-wearable:19.0.0'
     testImplementation 'com.squareup.okhttp3:mockwebserver:4.12.0'
     testImplementation 'org.json:json:20240303'
     testImplementation 'junit:junit:4.13.2'
@@ -82,3 +83,6 @@ androidComponents {
         variant.applicationId.set('dev.watchhealth.sync.preview')
     }
 }
+
+// Preview builds also build the watch app, so CI checks that it compiles (its APK is in wear/build).
+tasks.matching { it.name == 'preDebugBuild' }.configureEach { dependsOn ':wear:assembleDebug' }
