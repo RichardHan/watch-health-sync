@@ -11,7 +11,7 @@ import java.util.Locale;
  * by hour with the sleep period marked, and steps for the last 7 days. Read on the phone only.
  * The sentence and the labels compare with the person's own usual values, never with a norm.
  */
-final class BodyToday {
+public final class BodyToday {
     /** Sleep levels from top to bottom of the stage chart. */
     static final int AWAKE = 0, REM = 1, LIGHT = 2, DEEP = 3;
     /** Nights needed before "usual" sleep means anything. */
@@ -20,7 +20,7 @@ final class BodyToday {
     static final int SLEEP_MARGIN_MIN = 45;
 
     /** One stretch of one sleep level, in epoch milliseconds. */
-    static final class Stage {
+    public static final class Stage {
         final long start, end;
         final int level;
 
