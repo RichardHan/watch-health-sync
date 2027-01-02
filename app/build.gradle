@@ -9,6 +9,12 @@ plugins {
 // WATCH_RELEASE_STORE_FILE, WATCH_RELEASE_STORE_PASSWORD, WATCH_RELEASE_KEY_ALIAS, WATCH_RELEASE_KEY_PASSWORD.
 def releaseValue = { String name -> System.getenv(name) ?: (project.findProperty(name) as String) }
 def releaseStore = releaseValue('WATCH_RELEASE_STORE_FILE')
+// Samsung Health Data SDK (energy score, skin temperature). Samsung hands the .aar out only from its
+// developer site, not from Maven, so the file is optional: put samsung-health-data-api-*.aar in app/libs
+// and preview (debug) builds read Samsung Health in its developer mode. Without the file, and always in
+// release builds, that part is left out and the app works from Health Connect alone.
+def samsungSdk = fileTree(dir: 'libs', include: ['samsung-health-data-api*.aar'])
+def hasSamsungSdk = !samsungSdk.isEmpty()
 android {
     namespace 'dev.watchhealth.sync'
     compileSdk 37
@@ -17,8 +23,8 @@ android {
         applicationId 'io.github.richardhan.watchhealth'
         minSdk 31
         targetSdk 36
-        versionCode 8
-        versionName '0.8'
+        versionCode 9
+        versionName '0.9'
         manifestPlaceholders = [watchAppLabel: '@string/app_name']
     }
     androidResources {
@@ -55,6 +61,11 @@ android {
             if (releaseStore) signingConfig signingConfigs.release
         }
     }
+    sourceSets {
+        if (hasSamsungSdk) {
+            debug { java.srcDir 'src/samsung/java' }
+        }
+    }
     compileOptions {
         sourceCompatibility JavaVersion.VERSION_17
         targetCompatibility JavaVersion.VERSION_17
@@ -70,6 +81,11 @@ dependencies {
     implementation 'org.jetbrains.kotlinx:kotlinx-coroutines-android:1.11.0'
     implementation 'androidx.work:work-runtime:2.12.0'
     implementation 'com.google.android.gms:play-services-auth:22.0.0'
+    if (hasSamsungSdk) {
+        debugImplementation samsungSdk
+        // The Samsung SDK needs Gson at run time (see Samsung's sample apps).
+        debugImplementation 'com.google.code.gson:gson:2.13.2'
+    }
     testImplementation 'com.squareup.okhttp3:mockwebserver:4.12.0'
     testImplementation 'org.json:json:20240303'
     testImplementation 'junit:junit:4.13.2'

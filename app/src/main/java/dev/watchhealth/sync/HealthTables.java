@@ -81,6 +81,14 @@ final class HealthTables {
             {"sleep_hr_avg_bpm", "bpm", "Average heart rate during sleep sessions that ENDED on this date (wake date).", "HeartRateRecord (samples inside SleepSessionRecord sessions, mean)"},
             {"sleep_hr_min_bpm", "bpm", "Lowest heart-rate sample during those sleep sessions.", "HeartRateRecord (samples inside SleepSessionRecord sessions, lowest)"},
             {"resting_hr_est_bpm", "bpm", "Estimated resting heart rate computed by this app: the lowest average over any 30 minutes of those sleep sessions with at least 3 samples. Blank when the watch measured too rarely during sleep. Use this for resting heart rate trends; it is usually close to, not equal to, the resting heart rate Samsung Health shows.", "HeartRateRecord (samples inside SleepSessionRecord sessions, lowest 30-minute mean)"},
+            {SamsungHealth.ENERGY, "score 0-100", "Samsung Health's energy score for this day (how ready your body is, from sleep, heart rate and activity). "
+                    + "Samsung Health does not write it to Health Connect; the app reads it straight from Samsung Health, only in preview builds with Samsung's developer mode on. Blank otherwise.",
+                    SamsungHealth.SOURCE + " EnergyScoreType (daily score)"},
+            {SamsungHealth.SKIN_AVG, "°C", "Average measured skin temperature (absolute, not a difference) of Samsung Health readings that ENDED on this date; the watch measures it while you sleep. "
+                    + "Read straight from Samsung Health like energy_score. Compare with skin_temp_delta_avg_c, which comes from Health Connect.",
+                    SamsungHealth.SOURCE + " SkinTemperatureType (mean of SKIN_TEMPERATURE)"},
+            {SamsungHealth.SKIN_MIN, "°C", "Lowest skin temperature in those readings.", SamsungHealth.SOURCE + " SkinTemperatureType (lowest MIN_SKIN_TEMPERATURE)"},
+            {SamsungHealth.SKIN_MAX, "°C", "Highest skin temperature in those readings.", SamsungHealth.SOURCE + " SkinTemperatureType (highest MAX_SKIN_TEMPERATURE)"},
     };
 
     /** name, unit, description, source (Health Connect record type and how it is combined) */
@@ -203,7 +211,8 @@ final class HealthTables {
             + "a day the watch recorded nothing still has a row, with missing_data listing every kind. "
             + "Sleep in Daily counts on the date you woke up; sleep in Hourly is by clock time. Heart-rate samples are summarized, never copied raw. "
             + "Samsung Health does not write resting heart rate, heart rate variability (HRV) or respiratory rate to Health Connect, so with a Galaxy Watch "
-            + "resting_hr_bpm, hrv_rmssd_avg_ms and respiratory_rate_avg_brpm stay blank; resting_hr_est_bpm is this app's resting heart-rate estimate from heart rate during sleep. HRV is not available.";
+            + "resting_hr_bpm, hrv_rmssd_avg_ms and respiratory_rate_avg_brpm stay blank; resting_hr_est_bpm is this app's resting heart-rate estimate from heart rate during sleep. HRV is not available. "
+            + "energy_score and skin_temp_avg_c/min/max come straight from Samsung Health (its Data SDK), not from Health Connect, and are only filled by preview builds with Samsung Health's developer mode on.";
     }
 
     static List<List<String>> schemaRows() { return schemaRows(null); }
@@ -234,9 +243,10 @@ final class HealthTables {
             if (phone != null) {
                 String coverageKey = EVENTS.equals(tab) ? EVENTS + ".*" : key;
                 String record = recordType(column[3]);
-                if (record == null || EVENTS.equals(tab)) {
+                boolean samsung = column[3].startsWith(SamsungHealth.SOURCE);
+                if ((record == null && !samsung) || EVENTS.equals(tab)) {
                     state = EVENTS.equals(tab) && !"event_id".equals(column[0]) ? phone.coverage.state(coverageKey, phone.today) : "always";
-                } else if (!phone.granted.contains(record) && !phone.coverage.has(coverageKey)) {
+                } else if (record != null && !phone.granted.contains(record) && !phone.coverage.has(coverageKey)) {
                     state = "not_permitted";
                 } else {
                     state = phone.coverage.state(coverageKey, phone.today);

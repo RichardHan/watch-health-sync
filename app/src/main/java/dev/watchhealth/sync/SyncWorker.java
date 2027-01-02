@@ -199,6 +199,8 @@ public final class SyncWorker extends Worker {
      * 3 added the Schema columns that say which columns this phone fills (built from every row written),
      * 4 added Daily.missing_data and a row for every day, including days with no data at all,
      * 5 added the sleep heart-rate columns and the resting heart-rate estimate to Daily.
+     * The Samsung Health columns did not raise it: they stay blank until Samsung Health is allowed,
+     * and allowing it on the home screen walks the history once (see MainActivity.askSamsung).
      */
     private static final int LAYOUT = 5;
 
@@ -274,7 +276,7 @@ public final class SyncWorker extends Worker {
                 step(s(R.string.step_read_health, range(cursor, to)),
                         (int) (cursor.toEpochDay() - readFrom.toEpochDay()), readTotal);
                 HealthBatch batch = WatchHealth.collect(context, cursor, to, today);
-                daily.addAll(batch.daily);
+                daily.addAll(SamsungHealth.fill(context, batch.daily));
                 hourly.addAll(batch.hourly);
                 events.addAll(batch.events);
                 pending += (int) (to.toEpochDay() - cursor.toEpochDay()) + 1;
@@ -314,7 +316,7 @@ public final class SyncWorker extends Worker {
                 if (android.os.SystemClock.elapsedRealtime() - started > BUDGET_MS) break;
                 step(s(R.string.step_reread_gaps, range(run[0], run[1])));
                 HealthBatch batch = WatchHealth.collect(context, run[0], run[1], today);
-                daily.addAll(batch.daily);
+                daily.addAll(SamsungHealth.fill(context, batch.daily));
                 hourly.addAll(batch.hourly);
                 events.addAll(batch.events);
             }

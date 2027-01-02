@@ -75,7 +75,7 @@ final class AiAnalysis {
      */
     static final java.util.Set<String> CORE = java.util.Set.of("steps", "active_kcal", "exercise_min", "hr_avg_bpm",
             "resting_hr_bpm", "resting_hr_est_bpm", "hrv_rmssd_avg_ms", "spo2_avg_pct", "sleep_asleep_min",
-            "sleep_deep_min", "sleep_rem_min", "sleep_awake_min", "weight_kg");
+            "sleep_deep_min", "sleep_rem_min", "sleep_awake_min", "weight_kg", SamsungHealth.ENERGY);
 
     static Map<String, String> measures(boolean compact) {
         Map<String, String> units = new LinkedHashMap<>();

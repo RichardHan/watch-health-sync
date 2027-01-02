@@ -409,4 +409,13 @@
     <plurals name="alert_rhr_high_title">
         <item quantity="other">静止心率连续 %1$d 天比平常高</item>
     </plurals>
+    <string name="energy_title">能量分数</string>
+    <string name="energy_allow_text">允许读取 Samsung Health 的能量分数。</string>
+    <string name="energy_allow">允许</string>
+    <string name="energy_failed">读不到 Samsung Health。请先更新它，并打开开发者模式的数据读取。</string>
+    <string name="energy_retry">再试一次</string>
+    <string name="energy_none">最近 7 天还没有能量分数。</string>
+    <string name="energy_yesterday">昨天</string>
+    <string name="energy_on_day">%1$d/%2$d</string>
+    <string name="energy_week_average">7 天平均 %1$d</string>
 </resources>

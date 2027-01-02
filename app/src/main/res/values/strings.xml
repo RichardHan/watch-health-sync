@@ -420,4 +420,13 @@
         <item quantity="one">Resting heart rate higher than usual for %1$d day</item>
         <item quantity="other">Resting heart rate higher than usual for %1$d days in a row</item>
     </plurals>
+    <string name="energy_title">Energy score</string>
+    <string name="energy_allow_text">Allow reading your energy score from Samsung Health.</string>
+    <string name="energy_allow">Allow</string>
+    <string name="energy_failed">Can’t read Samsung Health. Update it and turn on its developer mode for reading data.</string>
+    <string name="energy_retry">Try again</string>
+    <string name="energy_none">No energy score in the last 7 days yet.</string>
+    <string name="energy_yesterday">Yesterday</string>
+    <string name="energy_on_day">%1$d/%2$d</string>
+    <string name="energy_week_average">7-day average %1$d</string>
 </resources>
