@@ -2,6 +2,7 @@ package dev.watchhealth.sync;
 
 import android.app.usage.UsageStatsManager;
 import android.content.ActivityNotFoundException;
+import android.content.Context;
 import android.content.Intent;
 import android.content.IntentSender;
 import android.content.SharedPreferences;
@@ -11,9 +12,12 @@ import android.os.Build;
 import android.os.Bundle;
 import android.os.PowerManager;
 import android.provider.Settings;
+import android.text.SpannableStringBuilder;
+import android.text.Spanned;
+import android.text.style.ForegroundColorSpan;
+import android.text.style.RelativeSizeSpan;
 import android.view.View;
 import android.widget.ImageView;
-import android.widget.LinearLayout;
 import android.widget.TextView;
 
 import androidx.activity.result.ActivityResultLauncher;
@@ -42,7 +46,7 @@ import java.util.List;
 import java.util.Locale;
 
 /**
- * The home screen: sync status first, then the last three days read on the phone, AI analysis,
+ * The home screen: today's body (summary, sleep, heart rate, steps) read on the phone, sync status, AI analysis,
  * the setup steps, background sync, alerts and (folded away) the tools for checking the setup.
  */
 public final class MainActivity extends AppCompatActivity {
@@ -50,13 +54,16 @@ public final class MainActivity extends AppCompatActivity {
     private Text text;
     private SharedPreferences state;
     private View root;
-    private TextView syncChip, syncHeadline, realStep, realStatus, previewStatus, intervalValue, backgroundStatus;
+    private TextView syncChip, syncHeadline, realStep, realStatus, intervalValue, backgroundStatus;
     private TextView alertsChip, bodyStatus, inventoryStatus, testStatus;
-    private LinearLayout previewTable;
     private LinearProgressIndicator realProgress;
-    private MaterialButton realRun, realStop, previewButton, bodyAllow, bodyCheck, inventoryButton;
+    private MaterialButton realRun, realStop, bodyAllow, bodyCheck, inventoryButton;
     private MaterialButton testSelect, testRun, testDelayed;
     private Step stepHealth, stepSheet, stepBattery;
+    private TextView todaySummary;
+    private MaterialButton todayAllow;
+    /** Set while the body cards are being read, so onResume does not start a second read. */
+    private boolean todayLoading;
     private Runnable requestHealth;
     /** Whether Health Connect currently allows any data type, checked off the main thread; null until known. */
     private Boolean healthAllowed;
@@ -109,13 +116,12 @@ public final class MainActivity extends AppCompatActivity {
         realRun.setOnClickListener(v -> syncNow());
         realStop.setOnClickListener(v -> confirmStop());
 
-        previewTable = findViewById(R.id.preview_table);
-        previewStatus = findViewById(R.id.preview_status);
-        previewButton = findViewById(R.id.preview_button);
-        Runnable foreground = WatchHealth.register(this, false, this::previewHealth);
-        previewButton.setOnClickListener(v -> {
-            if (WatchHealth.available(this)) foreground.run();
-            else previewStatus.setText(R.string.health_connect_missing);
+        todaySummary = findViewById(R.id.today_summary);
+        todayAllow = findViewById(R.id.today_allow);
+        Runnable allowBody = WatchHealth.register(this, false, this::loadToday);
+        todayAllow.setOnClickListener(v -> {
+            if (WatchHealth.available(this)) allowBody.run();
+            else todaySummary.setText(R.string.body_missing);
         });
 
         View.OnClickListener openAi = v -> startActivity(new Intent(this, AnalysisActivity.class));
@@ -212,6 +218,7 @@ public final class MainActivity extends AppCompatActivity {
     @Override protected void onResume() {
         super.onResume();
         checkHealthAccess();
+        loadToday();
         render();
     }
 
@@ -314,68 +321,141 @@ public final class MainActivity extends AppCompatActivity {
         Snackbar.make(root, message, Snackbar.LENGTH_LONG).show();
     }
 
-    private void previewHealth() {
-        if (isDestroyed() || isFinishing()) return;
-        previewButton.setEnabled(false);
-        previewStatus.setText(R.string.preview_reading);
+    /** Reads the body cards off the main thread; shows Allow when Health Connect has not allowed them yet. */
+    private void loadToday() {
+        if (todayLoading || isDestroyed() || isFinishing()) return;
+        if (!WatchHealth.available(this)) {
+            todaySummary.setText(R.string.body_missing);
+            todayAllow.setVisibility(View.GONE);
+            showToday(null);
+            return;
+        }
+        todayLoading = true;
+        Context app = getApplicationContext();
         new Thread(() -> {
-            List<List<String>> rows = null;
-            String error = null;
+            BodyToday read = null;
+            int message = 0;
             try {
-                rows = WatchHealth.completedDays(getApplicationContext(), LocalDate.now(SyncWorker.zone()));
-                if (rows.isEmpty()) error = getString(R.string.preview_empty);
-            } catch (RuntimeException e) {
-                error = getString(R.string.preview_failed);
+                if (!WatchHealth.bodyAllowed(app)) message = R.string.body_allow_text;
+                else read = WatchHealth.body(app, LocalDate.now(SyncWorker.zone()));
+            } catch (Exception e) {
+                message = R.string.body_failed;
             }
-            List<List<String>> found = rows;
-            String problem = error;
+            BodyToday body = read;
+            int problem = message;
             runOnUiThread(() -> {
+                todayLoading = false;
                 if (isDestroyed() || isFinishing()) return;
-                previewButton.setEnabled(true);
-                if (problem != null) {
-                    previewTable.setVisibility(View.GONE);
-                    previewStatus.setText(problem);
+                todayAllow.setVisibility(problem == R.string.body_allow_text ? View.VISIBLE : View.GONE);
+                if (problem != 0) {
+                    todaySummary.setText(problem);
+                    showToday(null);
                     return;
                 }
-                showPreview(found);
-                previewStatus.setText(R.string.preview_note);
+                String summary = BodyToday.summary(text, body);
+                todaySummary.setText(summary != null ? summary : getString(R.string.body_nothing));
+                showToday(body);
             });
-        }, "health-local-preview").start();
+        }, "health-today").start();
     }
 
-    /** Three completed days as a small table: date, steps, median heart rate, sleep in hours. */
-    private void showPreview(List<List<String>> rows) {
-        previewTable.removeAllViews();
-        previewTable.addView(previewRow(true, getString(R.string.preview_col_day), getString(R.string.preview_col_steps),
-                getString(R.string.preview_col_heart), getString(R.string.preview_col_sleep)));
-        for (List<String> row : rows) {
-            LocalDate day = LocalDate.parse(row.get(2).substring(0, 10));
-            String date = day.getMonthValue() + "/" + day.getDayOfMonth() + " " + AiAnalysis.weekday(day, Locale.getDefault());
-            Double sleep = AiAnalysis.number(row.get(7));
-            previewTable.addView(previewRow(false, date, shown(row.get(4)), shown(row.get(5)), sleep == null ? "—"
-                    : getString(R.string.hours_short, String.format(Locale.getDefault(), "%.1f", sleep / 60.0))));
+    /** Fills the sleep, heart-rate and steps cards, hiding any card with nothing to show. */
+    private void showToday(BodyToday b) {
+        findViewById(R.id.today_sleep_card).setVisibility(b != null && b.hasSleep() ? View.VISIBLE : View.GONE);
+        findViewById(R.id.today_heart_card).setVisibility(b != null && b.hasHeart() ? View.VISIBLE : View.GONE);
+        findViewById(R.id.today_steps_card).setVisibility(b != null && b.hasSteps() ? View.VISIBLE : View.GONE);
+        if (b == null) return;
+        DateFormat clock = android.text.format.DateFormat.getTimeFormat(this);
+
+        if (b.hasSleep()) {
+            ((TextView) findViewById(R.id.today_sleep_value)).setText(BodyToday.duration(text, b.asleepMin));
+            TextView label = findViewById(R.id.today_sleep_label);
+            String word = BodyToday.sleepLabel(text, b);
+            if (word == null) {
+                label.setVisibility(View.GONE);
+            } else {
+                Integer c = BodyToday.compare(b.asleepMin, b.usualSleep);
+                int tone = c != null && c < 0 ? ContextCompat.getColor(this, R.color.status_warn)
+                        : c != null && c == 0 ? ContextCompat.getColor(this, R.color.status_ok)
+                        : color(androidx.appcompat.R.attr.colorPrimary);
+                SpannableStringBuilder line = new SpannableStringBuilder(word);
+                line.setSpan(new ForegroundColorSpan(tone), 0, word.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+                line.append("  ·  ").append(getString(R.string.body_usual_sleep, BodyToday.duration(text, b.usualSleep)));
+                label.setText(line);
+                label.setVisibility(View.VISIBLE);
+            }
+            BodyCharts.SleepStages chart = findViewById(R.id.today_sleep_chart);
+            TextView legend = findViewById(R.id.today_sleep_legend);
+            boolean stages = b.hasStages();
+            chart.setVisibility(stages ? View.VISIBLE : View.GONE);
+            legend.setVisibility(stages ? View.VISIBLE : View.GONE);
+            chart.set(b.stages, b.sleepStart, b.sleepEnd);
+            ((TextView) findViewById(R.id.today_sleep_start)).setText(clock.format(new Date(b.sleepStart)));
+            ((TextView) findViewById(R.id.today_sleep_end)).setText(clock.format(new Date(b.sleepEnd)));
+            if (stages) {
+                int[] order = {BodyToday.DEEP, BodyToday.LIGHT, BodyToday.REM, BodyToday.AWAKE};
+                int[] names = {R.string.body_stage_deep, R.string.body_stage_light, R.string.body_stage_rem, R.string.body_stage_awake};
+                SpannableStringBuilder text2 = new SpannableStringBuilder();
+                for (int i = 0; i < order.length; i++) {
+                    if (i > 0) text2.append(i == 2 ? "\n" : "     ");
+                    int at = text2.length();
+                    text2.append("●");
+                    text2.setSpan(new ForegroundColorSpan(BodyCharts.SleepStages.color(this, order[i])), at, at + 1,
+                            Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+                    text2.append(" ").append(getString(names[i])).append(" ")
+                            .append(BodyToday.duration(text, b.stageMin[order[i]]));
+                }
+                legend.setText(text2);
+            }
         }
-        previewTable.setVisibility(View.VISIBLE);
-    }
 
-    private View previewRow(boolean header, String... values) {
-        LinearLayout row = new LinearLayout(this);
-        row.setOrientation(LinearLayout.HORIZONTAL);
-        row.setPadding(0, dp(header ? 0 : 6), 0, dp(header ? 4 : 6));
-        for (String value : values) {
-            TextView cell = new TextView(this);
-            cell.setTextAppearance(header ? com.google.android.material.R.style.TextAppearance_Material3_LabelSmall
-                    : com.google.android.material.R.style.TextAppearance_Material3_TitleMedium);
-            cell.setTextColor(color(header ? com.google.android.material.R.attr.colorOnSurfaceVariant
-                    : com.google.android.material.R.attr.colorOnSurface));
-            cell.setGravity(android.view.Gravity.CENTER_HORIZONTAL);
-            cell.setText(value);
-            row.addView(cell, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+        if (b.hasHeart()) {
+            TextView value = findViewById(R.id.today_heart_value);
+            if (b.latestHr > 0) {
+                String number = String.valueOf(b.latestHr);
+                String full = getString(R.string.body_bpm, b.latestHr);
+                SpannableStringBuilder big = new SpannableStringBuilder(full);
+                int at = full.indexOf(number);
+                if (at >= 0) {
+                    if (at > 0) big.setSpan(new RelativeSizeSpan(0.45f), 0, at, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+                    int end = at + number.length();
+                    if (end < full.length()) big.setSpan(new RelativeSizeSpan(0.45f), end, full.length(),
+                            Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+                }
+                value.setText(big);
+                value.setVisibility(View.VISIBLE);
+            } else {
+                value.setVisibility(View.GONE);
+            }
+            StringBuilder detail = new StringBuilder();
+            if (b.latestHr > 0) detail.append(getString(R.string.body_heart_at, clock.format(new Date(b.latestHrAt))));
+            if (b.restingEstimate != null) {
+                if (detail.length() > 0) detail.append("\n");
+                detail.append(getString(R.string.body_heart_resting, (int) Math.round(b.restingEstimate)));
+            }
+            TextView detailView = findViewById(R.id.today_heart_detail);
+            detailView.setText(detail);
+            detailView.setVisibility(detail.length() > 0 ? View.VISIBLE : View.GONE);
+            long sinceMidnight = (b.latestHr > 0 ? b.latestHrAt : System.currentTimeMillis()) - b.dayStart;
+            int hour = (int) Math.max(0, Math.min(23, sinceMidnight / 3_600_000L));
+            ((BodyCharts.HeartDay) findViewById(R.id.today_heart_chart))
+                    .set(b.hourMin, b.hourMax, b.sleepSpans, b.dayStart, hour);
         }
-        return row;
-    }
 
-    private int dp(int value) { return Math.round(value * getResources().getDisplayMetrics().density); }
+        if (b.hasSteps()) {
+            ((TextView) findViewById(R.id.today_steps_value))
+                    .setText(String.format(Locale.getDefault(), "%,d", b.todaySteps()));
+            TextView detail = findViewById(R.id.today_steps_detail);
+            long usual = b.usualSteps();
+            detail.setVisibility(usual >= 0 ? View.VISIBLE : View.GONE);
+            if (usual >= 0) detail.setText(getString(R.string.body_steps_usual, String.format(Locale.getDefault(), "%,d", usual)));
+            String[] labels = new String[b.steps.length];
+            for (int i = 0; i < labels.length; i++) {
+                labels[i] = String.valueOf(b.today.minusDays(labels.length - 1 - i).getDayOfMonth());
+            }
+            ((BodyCharts.DayBars) findViewById(R.id.today_steps_chart)).set(b.steps, labels);
+        }
+    }
 
     private void inventory() {
         if (!WatchHealth.available(this)) {
@@ -589,8 +669,6 @@ public final class MainActivity extends AppCompatActivity {
         if (value.isEmpty()) return value;
         return value.substring(0, 1).toUpperCase(Locale.getDefault()) + value.substring(1);
     }
-
-    private static String shown(String value) { return value.isEmpty() ? "—" : value; }
 
     private void confirmReal() {
         new MaterialAlertDialogBuilder(this)

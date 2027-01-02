@@ -8,10 +8,8 @@ import androidx.health.connect.client.PermissionController
 import androidx.health.connect.client.aggregate.AggregateMetric
 import androidx.health.connect.client.permission.HealthPermission
 import androidx.health.connect.client.records.*
-import androidx.health.connect.client.records.metadata.DataOrigin
 import androidx.health.connect.client.request.AggregateGroupByDurationRequest
 import androidx.health.connect.client.request.AggregateGroupByPeriodRequest
-import androidx.health.connect.client.request.AggregateRequest
 import androidx.health.connect.client.request.ReadRecordsRequest
 import androidx.health.connect.client.time.TimeRangeFilter
 import kotlinx.coroutines.runBlocking
@@ -35,12 +33,10 @@ class HealthBatch(
 )
 
 /**
- * Reads Health Connect. The local 3-day preview keeps to Samsung Health; real sync reads every
- * type below from every app, letting Health Connect's app priority remove duplicates in totals.
+ * Reads Health Connect. Real sync and the home screen's body cards read every type below from
+ * every app, letting Health Connect's app priority remove duplicates in totals.
  */
 object WatchHealth {
-    private const val SAMSUNG = "com.sec.android.app.shealth"
-    private val origin = setOf(DataOrigin(SAMSUNG))
     private val FLOOR: LocalDate = LocalDate.of(2010, 1, 1)
     private val TIME: DateTimeFormatter = DateTimeFormatter.ofPattern("yyyy-MM-dd'T'HH:mm:ssXXX")
     private val base = setOf(
@@ -623,48 +619,143 @@ object WatchHealth {
         text.toString()
     }
 
-    /** Local 3-day preview: Samsung Health steps, heart-rate median and sleep, never uploaded. */
+    /** Whether the home screen may read steps, heart rate or sleep (any of them). */
     @JvmStatic
-    fun completedDays(context: Context, today: LocalDate): List<List<String>> = runBlocking {
+    fun bodyAllowed(context: Context): Boolean = runBlocking {
+        available(context) && HealthConnectClient.getOrCreate(context).permissionController
+            .getGrantedPermissions().any { it in base }
+    }
+
+    /**
+     * The home screen's body cards, read on the phone from every app (like real sync): steps for
+     * the 7 days ending today, today's heart rate by hour and the latest reading, and the sleep that
+     * ended today with its stages, the lowest 30-minute sleeping heart rate, and the usual sleep of
+     * the 14 nights before. Nothing is uploaded.
+     */
+    @JvmStatic
+    fun body(context: Context, today: LocalDate): BodyToday = runBlocking {
         check(available(context)) { "Health Connect is unavailable" }
         val client = HealthConnectClient.getOrCreate(context)
-        check(client.permissionController.getGrantedPermissions().containsAll(base)) {
-            "Allow steps, heart rate and sleep in Health Connect to preview"
-        }
-        (3 downTo 1).mapNotNull { age ->
-            val day = today.minusDays(age.toLong())
-            val start = startOfDay(day)
-            val end = startOfDay(day.plusDays(1))
-            val range = TimeRangeFilter.between(start, end)
-            val aggregates = client.aggregate(
-                AggregateRequest(
-                    metrics = setOf(StepsRecord.COUNT_TOTAL, SleepSessionRecord.SLEEP_DURATION_TOTAL),
-                    timeRangeFilter = range,
-                    dataOriginFilter = origin
+        val granted = client.permissionController.getGrantedPermissions()
+        check(granted.any { it in base }) { "Allow steps, heart rate or sleep in Health Connect" }
+        fun has(type: KClass<out Record>) = read(type) in granted
+        val dayStart = startOfDay(today)
+        val dayEnd = startOfDay(today.plusDays(1))
+        val now = Instant.now()
+
+        val steps = LongArray(7) { -1L }
+        if (has(StepsRecord::class)) {
+            val groups = client.aggregateGroupByPeriod(
+                AggregateGroupByPeriodRequest(
+                    metrics = setOf(StepsRecord.COUNT_TOTAL),
+                    timeRangeFilter = TimeRangeFilter.between(
+                        today.minusDays(6).atStartOfDay(), today.plusDays(1).atStartOfDay()
+                    ),
+                    timeRangeSlicer = Period.ofDays(1)
                 )
             )
-            val hr = linkedMapOf<Instant, MutableSet<Long>>()
-            var next: String? = null
+            for (g in groups) {
+                val i = 6 - ChronoUnit.DAYS.between(g.startTime.toLocalDate(), today).toInt()
+                val v = g.result[StepsRecord.COUNT_TOTAL]
+                if (i in 0..6 && v != null) steps[i] = v
+            }
+        }
+
+        val hourMin = IntArray(24)
+        val hourMax = IntArray(24)
+        var latest = 0
+        var latestAt = 0L
+        if (has(HeartRateRecord::class)) {
+            val groups = client.aggregateGroupByDuration(
+                AggregateGroupByDurationRequest(
+                    metrics = setOf(HeartRateRecord.BPM_MIN, HeartRateRecord.BPM_MAX),
+                    timeRangeFilter = TimeRangeFilter.between(dayStart, minOf(dayEnd, now)),
+                    timeRangeSlicer = Duration.ofHours(1)
+                )
+            )
+            for (g in groups) {
+                val i = Duration.between(dayStart, hourOf(g.startTime)).toHours().toInt()
+                if (i !in 0..23) continue
+                val lo = g.result[HeartRateRecord.BPM_MIN] ?: continue
+                val hi = g.result[HeartRateRecord.BPM_MAX] ?: continue
+                hourMin[i] = if (hourMin[i] == 0) lo.toInt() else minOf(hourMin[i], lo.toInt())
+                hourMax[i] = maxOf(hourMax[i], hi.toInt())
+            }
+            val last = client.readRecords(
+                ReadRecordsRequest(
+                    recordType = HeartRateRecord::class,
+                    timeRangeFilter = TimeRangeFilter.between(dayStart, now),
+                    ascendingOrder = false, pageSize = 5
+                )
+            )
+            for (record in last.records) for (sample in record.samples) {
+                val at = sample.time.toEpochMilli()
+                if (sample.time < now && at > latestAt) {
+                    latestAt = at
+                    latest = sample.beatsPerMinute.toInt()
+                }
+            }
+        }
+
+        val spans = ArrayList<LongArray>()
+        val stages = ArrayList<BodyToday.Stage>()
+        val nights = HashMap<LocalDate, Int>()
+        var sleepStart = 0L
+        var sleepEnd = 0L
+        val lastNight = ArrayList<Pair<Instant, Instant>>()
+        if (has(SleepSessionRecord::class)) {
+            var token: String? = null
             do {
                 val page = client.readRecords(
-                    ReadRecordsRequest(
-                        recordType = HeartRateRecord::class,
-                        timeRangeFilter = range,
-                        dataOriginFilter = origin,
-                        pageToken = next
-                    )
+                    request(SleepSessionRecord::class, TimeRangeFilter.between(
+                        startOfDay(today.minusDays(15)), dayEnd), 1000, token)
                 )
-                for (record in page.records) for (sample in record.samples) {
-                    if (sample.time >= start && sample.time < end) {
-                        hr.getOrPut(sample.time) { linkedSetOf() }.add(sample.beatsPerMinute)
+                for (rec in page.records) {
+                    val r = rec as SleepSessionRecord
+                    if (r.endTime > dayStart && r.startTime < dayEnd)
+                        spans += longArrayOf(r.startTime.toEpochMilli(), r.endTime.toEpochMilli())
+                    val own = r.stages.mapNotNull { st ->
+                        val level = BodyToday.level(st.stage)
+                        if (level < 0) null
+                        else BodyToday.Stage(st.startTime.toEpochMilli(), st.endTime.toEpochMilli(), level)
+                    }
+                    val s = r.startTime.toEpochMilli()
+                    val e = r.endTime.toEpochMilli()
+                    val wake = day(r.endTime)
+                    nights.merge(wake, BodyToday.asleepMinutes(own, s, e)) { a, b -> a + b }
+                    if (wake == today) {
+                        stages += own
+                        lastNight += r.startTime to r.endTime
+                        sleepStart = if (sleepStart == 0L) s else minOf(sleepStart, s)
+                        sleepEnd = maxOf(sleepEnd, e)
                     }
                 }
-                next = page.pageToken
-            } while (next != null)
-            // If two watch records disagree at one timestamp, do not count it twice.
-            val readings = hr.values.mapNotNull { it.singleOrNull() }
-            LiveRows.daily(day, aggregates[StepsRecord.COUNT_TOTAL], readings,
-                aggregates[SleepSessionRecord.SLEEP_DURATION_TOTAL]?.toMinutes())
+                token = page.pageToken
+            } while (token != null)
         }
+        stages.sortBy { it.start }
+
+        var resting: Double? = null
+        if (lastNight.isNotEmpty() && has(HeartRateRecord::class)) {
+            val byTime = java.util.TreeMap<Long, MutableSet<Long>>()
+            for ((s, e) in lastNight) {
+                var token: String? = null
+                do {
+                    val page = client.readRecords(request(HeartRateRecord::class, TimeRangeFilter.between(s, e), 1000, token))
+                    for (rec in page.records) for (sample in (rec as HeartRateRecord).samples) {
+                        if (sample.time >= s && sample.time < e)
+                            byTime.getOrPut(sample.time.epochSecond) { linkedSetOf() }.add(sample.beatsPerMinute)
+                    }
+                    token = page.pageToken
+                } while (token != null)
+            }
+            val readings = java.util.TreeMap<Long, Long>()
+            for ((t, v) in byTime) v.singleOrNull()?.let { readings[t] = it }
+            resting = SleepHeart.of(readings)?.restingEstimate
+        }
+
+        val earlier = (1..14).map { nights[today.minusDays(it.toLong())] }
+        BodyToday(today, dayStart.toEpochMilli(), steps, hourMin, hourMax, latest, latestAt, spans,
+            sleepStart, sleepEnd, stages, nights[today] ?: -1, resting, BodyToday.usual(earlier))
     }
 }

@@ -38,4 +38,10 @@
     <color name="status_ok_container">#A5F4B4</color>
     <color name="status_warn">#7A5900</color>
     <color name="status_warn_container">#FFDEA3</color>
+    <!-- Body cards: heart rate bars and sleep stage lanes. -->
+    <color name="body_heart">#C2185B</color>
+    <color name="sleep_awake">#E8A33A</color>
+    <color name="sleep_rem">#6F8FD6</color>
+    <color name="sleep_light">#5FB8B6</color>
+    <color name="sleep_deep">#005454</color>
 </resources>
