@@ -67,7 +67,7 @@
 
                     <TextView
                         android:id="@+id/hrv_status"
-                        style="@style/Widget.WatchHealth.Small" />
+                        style="@style/Widget.WatchHealth.Body" />
                 </LinearLayout>
             </com.google.android.material.card.MaterialCardView>
 

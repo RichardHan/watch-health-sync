@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Lets the phone app see that this watch has the HRV app installed. -->
+    <string-array name="android_wear_capabilities" translatable="false">
+        <item>watch_hrv</item>
+    </string-array>
+</resources>

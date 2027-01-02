@@ -7,8 +7,8 @@
     <string name="hrv_value">HRV %d ms</string>
     <string name="hrv_measure">ウォッチで測る</string>
     <string name="hrv_asking">ウォッチに連絡中&#8230;</string>
-    <string name="hrv_asked">ウォッチが約 90 秒測ります。</string>
-    <string name="hrv_no_watch">接続中のウォッチがありません。</string>
+    <string name="hrv_asked">送信しました。約 90 秒後に結果が届きます。</string>
+    <string name="hrv_no_watch">接続中のウォッチがありません。ペアリングして近くに置いてください。</string>
     <string name="hrv_baseline">いつもの値：%1$d ms（%2$d 回分）</string>
     <string name="hrv_learning">いつもの値を学習中：%1$d / %2$d 回</string>
     <string name="hrv_when">%1$s · 画面%2$s</string>
@@ -31,4 +31,8 @@
 画面オン：%4$d 回中 %3$d 回成功</string>
     <string name="hrv_no_readings">まだデータがありません。</string>
     <string name="hrv_method">しくみ：ウォッチが約 90 秒の心拍間隔を記録し、不正確な拍を除いて HRV を出します。ストレス推定は直近 14 日と比べ、HRV がいつもより低いほど高くなります。あくまで推定で、医療データではありません。</string>
+    <string name="hrv_no_app">ウォッチに HRV アプリがまだありません。入れてからもう一度押してください。</string>
+    <string name="hrv_send_failed">ウォッチに届きませんでした。もう一度押してください。</string>
+    <string name="hrv_arrived">ウォッチの結果が届きました。</string>
+    <string name="hrv_no_answer">ウォッチから応答がありません。ウォッチの HRV アプリを開くか、もう一度押してください。</string>
 </resources>
