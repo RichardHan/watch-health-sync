@@ -73,11 +73,12 @@ public class CoverageTest {
         for (var r : rows) assertEquals(HealthTables.SCHEMA_HEADER.size(), r.size());
     }
 
-    @Test public void everyMeasuredColumnNamesAHealthConnectRecord() {
+    @Test public void everyMeasuredColumnNamesAHealthConnectRecordOrSamsung() {
         for (String[][] columns : List.of(HealthTables.DAILY_COLUMNS, HealthTables.HOURLY_COLUMNS)) {
             for (String[] column : columns) {
                 boolean app = column[3].startsWith("app");
-                assertEquals(column[0], app, HealthTables.recordType(column[3]) == null);
+                boolean samsung = column[3].startsWith(SamsungHealth.SOURCE);
+                assertEquals(column[0], app || samsung, HealthTables.recordType(column[3]) == null);
             }
         }
     }
