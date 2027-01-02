@@ -9,3 +9,5 @@ local.properties
 
 # Samsung Health Sensor SDK: its license doesn't allow publishing it here.
 wear/libs/*.aar
+# Samsung Health Data SDK: Samsung's file, not ours to publish; CI downloads it (see android.yml).
+app/libs/samsung-health-data-api*.aar

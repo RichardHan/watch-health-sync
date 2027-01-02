@@ -61,7 +61,9 @@ public final class MainActivity extends AppCompatActivity {
     private MaterialButton testSelect, testRun, testDelayed;
     private Step stepHealth, stepSheet, stepBattery;
     private TextView todaySummary;
-    private MaterialButton todayAllow;
+    private MaterialButton todayAllow, energyButton;
+    /** Set while Samsung Health's permission screen is up, so the energy card is not read twice. */
+    private boolean energyAsking;
     /** Set while the body cards are being read, so onResume does not start a second read. */
     private boolean todayLoading;
     private Runnable requestHealth;
@@ -123,6 +125,9 @@ public final class MainActivity extends AppCompatActivity {
             if (WatchHealth.available(this)) allowBody.run();
             else todaySummary.setText(R.string.body_missing);
         });
+
+        energyButton = findViewById(R.id.today_energy_button);
+        energyButton.setOnClickListener(v -> askSamsung());
 
         View.OnClickListener openAi = v -> startActivity(new Intent(this, AnalysisActivity.class));
         findViewById(R.id.ai_card).setOnClickListener(openAi);
@@ -333,6 +338,11 @@ public final class MainActivity extends AppCompatActivity {
         todayLoading = true;
         Context app = getApplicationContext();
         new Thread(() -> {
+            // Samsung's energy score comes from Samsung Health itself, so it shows even without Health Connect.
+            SamsungHealth.Today energy = SamsungHealth.today(app, LocalDate.now(SyncWorker.zone()));
+            runOnUiThread(() -> {
+                if (!isDestroyed() && !isFinishing()) showEnergy(energy);
+            });
             BodyToday read = null;
             int message = 0;
             try {
@@ -357,6 +367,77 @@ public final class MainActivity extends AppCompatActivity {
                 showToday(body);
             });
         }, "health-today").start();
+    }
+
+    /** The energy card: Samsung Health's score, or what to do to see it. Hidden in builds without the Samsung SDK. */
+    private void showEnergy(SamsungHealth.Today e) {
+        View card = findViewById(R.id.today_energy_card);
+        card.setVisibility(e.state == SamsungHealth.Today.HIDDEN ? View.GONE : View.VISIBLE);
+        TextView value = findViewById(R.id.today_energy_value);
+        TextView detail = findViewById(R.id.today_energy_detail);
+        value.setVisibility(e.score != null ? View.VISIBLE : View.GONE);
+        energyButton.setVisibility(View.GONE);
+        if (e.state == SamsungHealth.Today.ASK) {
+            detail.setText(R.string.energy_allow_text);
+            energyButton.setText(R.string.energy_allow);
+            energyButton.setVisibility(View.VISIBLE);
+        } else if (e.state == SamsungHealth.Today.FAILED) {
+            String text = getString(R.string.energy_failed);
+            if (DevMode.on(this) && e.error != null) text += "\n" + e.error;
+            detail.setText(text);
+            energyButton.setText(R.string.energy_retry);
+            energyButton.setVisibility(View.VISIBLE);
+        } else if (e.score == null) {
+            detail.setText(R.string.energy_none);
+        } else {
+            value.setText(String.valueOf(e.score));
+            LocalDate today = LocalDate.now(SyncWorker.zone());
+            StringBuilder line = new StringBuilder();
+            if (!e.scoreDate.equals(today)) {
+                line.append(e.scoreDate.equals(today.minusDays(1)) ? getString(R.string.energy_yesterday)
+                        : getString(R.string.energy_on_day, e.scoreDate.getMonthValue(), e.scoreDate.getDayOfMonth()));
+            }
+            if (e.days >= 3) {
+                if (line.length() > 0) line.append("  ·  ");
+                line.append(getString(R.string.energy_week_average, e.average));
+            }
+            detail.setText(line);
+            detail.setVisibility(line.length() > 0 ? View.VISIBLE : View.GONE);
+            return;
+        }
+        detail.setVisibility(View.VISIBLE);
+    }
+
+    /** Opens Samsung Health's permission screen (or tries again), then reads the card again. */
+    private void askSamsung() {
+        SamsungHealth.Reader reader = SamsungHealth.reader();
+        if (reader == null || energyAsking) return;
+        energyAsking = true;
+        energyButton.setEnabled(false);
+        new Thread(() -> {
+            boolean before = false, after = false;
+            try {
+                before = reader.granted(this);
+                if (!before) reader.request(this);
+                after = reader.granted(this);
+            } catch (Throwable ignored) {
+                // The card shows the failure on the next read.
+            }
+            boolean newlyAllowed = !before && after;
+            runOnUiThread(() -> {
+                energyAsking = false;
+                energyButton.setEnabled(true);
+                if (isDestroyed() || isFinishing()) return;
+                if (newlyAllowed) {
+                    // Fill the energy score into every day already in the sheet.
+                    SharedPreferences.Editor edit = state.edit();
+                    SyncWorker.resetBackfill(edit);
+                    edit.apply();
+                    if (state.getBoolean("realEnabled", false)) SyncWorker.queueReal(this);
+                }
+                loadToday();
+            });
+        }, "samsung-ask").start();
     }
 
     /** Fills the sleep, heart-rate and steps cards, hiding any card with nothing to show. */

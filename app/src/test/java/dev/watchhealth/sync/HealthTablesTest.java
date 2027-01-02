@@ -68,10 +68,35 @@ public class HealthTablesTest {
 
     @Test public void sleepHeartColumnsAreAppendedOnTheRight() {
         var header = HealthTables.dailyHeader();
-        int n = header.size();
+        int n = header.indexOf("resting_hr_est_bpm") + 1;
         assertEquals(List.of("sleep_hr_avg_bpm", "sleep_hr_min_bpm", "resting_hr_est_bpm"), header.subList(n - 3, n));
         assertEquals("missing_data", header.get(n - 4));
         assertEquals("HeartRateRecord", HealthTables.recordType(HealthTables.DAILY_COLUMNS[n - 1][3]));
+    }
+
+    @Test public void samsungColumnsAreAppendedOnTheRight() {
+        var header = HealthTables.dailyHeader();
+        int n = header.size();
+        assertEquals(List.of("resting_hr_est_bpm", "energy_score", "skin_temp_avg_c", "skin_temp_min_c", "skin_temp_max_c"),
+                header.subList(n - 5, n));
+        assertNull(HealthTables.recordType(HealthTables.DAILY_COLUMNS[n - 1][3]));
+    }
+
+    @Test public void samsungColumnsReportWhetherThePhoneFillsThem() {
+        var header = HealthTables.dailyHeader();
+        var values = new java.util.HashMap<String, String>();
+        values.put("energy_score", "81");
+        var row = HealthTables.dailyRow("2027-01-01", true, "2027-01-02T08:00:00+08:00", values);
+        Coverage coverage = Coverage.parse("");
+        coverage.addRows(HealthTables.DAILY, header, List.of(row));
+        var phone = new HealthTables.PhoneInfo(coverage, java.util.Set.of(), java.time.LocalDate.of(2027, 1, 2));
+        String energy = null, skin = null;
+        for (var r : HealthTables.schemaRows(phone)) {
+            if (r.get(0).equals("Daily.energy_score")) energy = r.get(6);
+            if (r.get(0).equals("Daily.skin_temp_avg_c")) skin = r.get(6);
+        }
+        assertEquals("yes", energy);
+        assertEquals("never", skin);
     }
 
     @Test public void columnLetters() {

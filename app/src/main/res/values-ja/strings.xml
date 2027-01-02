@@ -409,4 +409,13 @@
     <plurals name="alert_rhr_high_title">
         <item quantity="other">安静時心拍数が %1$d 日続けて普段より高い</item>
     </plurals>
+    <string name="energy_title">エナジースコア</string>
+    <string name="energy_allow_text">Samsung Health のエナジースコアの読み取りを許可してください。</string>
+    <string name="energy_allow">許可</string>
+    <string name="energy_failed">Samsung Health を読み取れません。アップデートして、開発者モードのデータ読み取りをオンにしてください。</string>
+    <string name="energy_retry">もう一度</string>
+    <string name="energy_none">過去7日間のエナジースコアはまだありません。</string>
+    <string name="energy_yesterday">昨日</string>
+    <string name="energy_on_day">%1$d/%2$d</string>
+    <string name="energy_week_average">7日平均 %1$d</string>
 </resources>
