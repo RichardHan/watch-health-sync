@@ -1,0 +1,34 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Watch HRV experiment (HrvActivity, HrvCard). -->
+<resources>
+    <string name="hrv_title">ウォッチ HRV（試験）</string>
+    <string name="hrv_card_empty">まだデータがありません。まずウォッチで一度測ってください。</string>
+    <string name="hrv_open">開く</string>
+    <string name="hrv_value">HRV %d ms</string>
+    <string name="hrv_measure">ウォッチで測る</string>
+    <string name="hrv_asking">ウォッチに連絡中&#8230;</string>
+    <string name="hrv_asked">ウォッチが約 90 秒測ります。</string>
+    <string name="hrv_no_watch">接続中のウォッチがありません。</string>
+    <string name="hrv_baseline">いつもの値：%1$d ms（%2$d 回分）</string>
+    <string name="hrv_learning">いつもの値を学習中：%1$d / %2$d 回</string>
+    <string name="hrv_when">%1$s · 画面%2$s</string>
+    <string name="hrv_screen_on">オン</string>
+    <string name="hrv_screen_off">オフ</string>
+    <string name="hrv_screen_changed">途中でオフ</string>
+    <string name="hrv_stress_low">ストレス推定：低（%d）</string>
+    <string name="hrv_stress_medium">ストレス推定：中（%d）</string>
+    <string name="hrv_stress_high">ストレス推定：高（%d）</string>
+    <string name="hrv_stress_learning">ストレス推定：データが足りません</string>
+    <string name="hrv_result_no_data">心拍データなし</string>
+    <string name="hrv_result_no_ibi">心拍間隔なし</string>
+    <string name="hrv_result_not_worn">ウォッチが外れています</string>
+    <string name="hrv_result_too_few">使える心拍が少なすぎます</string>
+    <string name="hrv_result_permission">心拍数が許可されていません</string>
+    <string name="hrv_result_blocked">ウォッチが止めました</string>
+    <string name="hrv_result_failed">測れませんでした</string>
+    <string name="hrv_test_title">画面オフでも測れる？</string>
+    <string name="hrv_stats">画面オフ：%2$d 回中 %1$d 回成功
+画面オン：%4$d 回中 %3$d 回成功</string>
+    <string name="hrv_no_readings">まだデータがありません。</string>
+    <string name="hrv_method">しくみ：ウォッチが約 90 秒の心拍間隔を記録し、不正確な拍を除いて HRV を出します。ストレス推定は直近 14 日と比べ、HRV がいつもより低いほど高くなります。あくまで推定で、医療データではありません。</string>
+</resources>

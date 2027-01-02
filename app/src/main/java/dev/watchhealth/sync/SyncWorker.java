@@ -323,6 +323,7 @@ public final class SyncWorker extends Worker {
                 coverage = write(book, file, coverage, gaps, granted, today, daily, hourly, events, this::step);
                 state.edit().putString("coverage", coverage.serialize()).putString("gaps", Gaps.serialize(gaps)).apply();
             }
+            writeHrv(book, file);
             Gaps.prune(gaps, today);
             String missing = Gaps.summary(Text.of(context), gaps);
             String done = s(R.string.real_done, first.toString(), today.toString());
@@ -369,6 +370,17 @@ public final class SyncWorker extends Worker {
         book.sync(file, HealthTables.tabs(marked, hourly, events, new HealthTables.PhoneInfo(seen, granted, today)), progress);
         Gaps.update(gaps, marked, today);
         return seen;
+    }
+
+    /** Watch HRV readings (preview builds with the watch app) go to their own tab; a failure here waits for the next run. */
+    private void writeHrv(SheetBook book, String file) {
+        java.util.List<HrvReading> readings = HrvStore.all(getApplicationContext());
+        if (readings.isEmpty()) return;
+        try {
+            book.sync(file, java.util.List.of(HrvRows.tab(readings, zone())));
+        } catch (Exception later) {
+            // Kept on the phone; written on a later sync.
+        }
     }
 
     private static String range(LocalDate from, LocalDate to) { return from.equals(to) ? from.toString() : from + " – " + to; }

@@ -6,3 +6,6 @@ local.properties
 *.jks
 *.keystore
 !app/signing/preview-debug.keystore
+
+# Samsung Health Sensor SDK: its license doesn't allow publishing it here.
+wear/libs/*.aar

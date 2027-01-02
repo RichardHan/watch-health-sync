@@ -1,0 +1,34 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Watch HRV experiment (HrvActivity, HrvCard). -->
+<resources>
+    <string name="hrv_title">手錶 HRV（試驗）</string>
+    <string name="hrv_card_empty">還沒有資料，先在手錶上量一次。</string>
+    <string name="hrv_open">打開</string>
+    <string name="hrv_value">HRV %d ms</string>
+    <string name="hrv_measure">請手錶量一次</string>
+    <string name="hrv_asking">正在通知手錶&#8230;</string>
+    <string name="hrv_asked">手錶會量約 90 秒。</string>
+    <string name="hrv_no_watch">沒有連上的手錶。</string>
+    <string name="hrv_baseline">你平常：%1$d ms（%2$d 次的資料）</string>
+    <string name="hrv_learning">正在了解你的平常值：%1$d / %2$d 次</string>
+    <string name="hrv_when">%1$s · 螢幕%2$s</string>
+    <string name="hrv_screen_on">開著</string>
+    <string name="hrv_screen_off">關著</string>
+    <string name="hrv_screen_changed">中途關掉</string>
+    <string name="hrv_stress_low">壓力估計：低（%d）</string>
+    <string name="hrv_stress_medium">壓力估計：中（%d）</string>
+    <string name="hrv_stress_high">壓力估計：高（%d）</string>
+    <string name="hrv_stress_learning">壓力估計：資料還不夠</string>
+    <string name="hrv_result_no_data">沒收到心跳資料</string>
+    <string name="hrv_result_no_ibi">沒有心跳間隔</string>
+    <string name="hrv_result_not_worn">手錶沒戴好</string>
+    <string name="hrv_result_too_few">可用的心跳太少</string>
+    <string name="hrv_result_permission">還沒允許讀心率</string>
+    <string name="hrv_result_blocked">手錶擋住了</string>
+    <string name="hrv_result_failed">沒量成功</string>
+    <string name="hrv_test_title">螢幕關著量得到嗎？</string>
+    <string name="hrv_stats">螢幕關著：成功 %1$d / %2$d 次
+螢幕開著：成功 %3$d / %4$d 次</string>
+    <string name="hrv_no_readings">還沒有資料。</string>
+    <string name="hrv_method">怎麼算：手錶記錄約 90 秒的心跳間隔，去掉不準的心跳後算出 HRV。壓力估計是跟你最近 14 天比，HRV 比平常低越多，分數越高。只是估計，不是醫療數據。</string>
+</resources>
