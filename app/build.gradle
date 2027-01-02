@@ -85,6 +85,8 @@ dependencies {
         debugImplementation samsungSdk
         // The Samsung SDK needs Gson at run time (see Samsung's sample apps).
         debugImplementation 'com.google.code.gson:gson:2.13.2'
+        // Its data classes use Kotlin's Parcelize (kotlinx.parcelize.Parceler) at run time.
+        debugImplementation 'org.jetbrains.kotlin:kotlin-parcelize-runtime:2.4.21'
     }
     testImplementation 'com.squareup.okhttp3:mockwebserver:4.12.0'
     testImplementation 'org.json:json:20240303'
