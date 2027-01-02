@@ -23,6 +23,11 @@ import java.util.List;
 /** Watch HRV: latest value, stress estimate, and which readings worked with the screen on or off. */
 public final class HrvActivity extends AppCompatActivity {
     private static final int RECENT = 12;
+    /** A reading takes about 90 s plus sending; after this the watch counts as not answering. */
+    private static final long WAIT_MS = 180_000;
+    private static final String ASKED_AT = "askedAt";
+    private final android.os.Handler main = new android.os.Handler(android.os.Looper.getMainLooper());
+    private final Runnable timeout = this::refresh;
 
     private TextView value;
     private TextView stress;
@@ -64,10 +69,36 @@ public final class HrvActivity extends AppCompatActivity {
     private void measureNow() {
         measure.setEnabled(false);
         status.setText(R.string.hrv_asking);
-        link.measureNow(this, watches -> runOnUiThread(() -> {
+        long asked = System.currentTimeMillis();
+        link.measureNow(this, result -> runOnUiThread(() -> {
             measure.setEnabled(true);
-            status.setText(watches > 0 ? R.string.hrv_asked : R.string.hrv_no_watch);
+            if (result == WatchLink.SENT) {
+                getPreferences(MODE_PRIVATE).edit().putLong(ASKED_AT, asked).apply();
+                refresh();
+            } else {
+                status.setText(result == WatchLink.NO_WATCH ? R.string.hrv_no_watch
+                        : result == WatchLink.NO_APP ? R.string.hrv_no_app : R.string.hrv_send_failed);
+            }
         }));
+    }
+
+    /** While a reading asked from here is on its way: waiting, arrived, or the watch did not answer. */
+    private void showAsked(List<HrvReading> readings) {
+        long asked = getPreferences(MODE_PRIVATE).getLong(ASKED_AT, 0);
+        if (asked == 0) return;
+        main.removeCallbacks(timeout);
+        boolean arrived = false;
+        for (HrvReading r : readings) if (r.start >= asked - 5_000) arrived = true;
+        if (arrived) {
+            status.setText(R.string.hrv_arrived);
+            getPreferences(MODE_PRIVATE).edit().remove(ASKED_AT).apply();
+        } else if (System.currentTimeMillis() - asked > WAIT_MS) {
+            status.setText(R.string.hrv_no_answer);
+            getPreferences(MODE_PRIVATE).edit().remove(ASKED_AT).apply();
+        } else {
+            status.setText(R.string.hrv_asked);
+            main.postDelayed(timeout, WAIT_MS - (System.currentTimeMillis() - asked) + 500);
+        }
     }
 
     @Override protected void onResume() {
@@ -78,6 +109,7 @@ public final class HrvActivity extends AppCompatActivity {
     }
 
     @Override protected void onPause() {
+        main.removeCallbacks(timeout);
         unregisterReceiver(updated);
         super.onPause();
     }
@@ -117,6 +149,7 @@ public final class HrvActivity extends AppCompatActivity {
         }
         recent.setText(lines);
         recent.setVisibility(lines.length() == 0 ? View.GONE : View.VISIBLE);
+        showAsked(readings);
     }
 
     private String when(HrvReading r) {

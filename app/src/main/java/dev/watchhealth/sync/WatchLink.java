@@ -7,7 +7,13 @@ import android.content.Context;
  * Wearable Data Layer library; the Google Play build has none and never shows the watch screen.
  */
 interface WatchLink {
-    interface Done { void done(int watches); }
+    int SENT = 0;
+    int NO_WATCH = 1;
+    int NO_APP = 2;
+    int FAILED = 3;
+
+    /** One of SENT, NO_WATCH (none connected), NO_APP (watch without the watch app) or FAILED. */
+    interface Done { void done(int result); }
 
     /** Asks every connected watch running the watch app to take a reading now. */
     void measureNow(Context context, Done done);

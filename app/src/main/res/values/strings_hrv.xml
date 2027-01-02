@@ -7,8 +7,8 @@
     <string name="hrv_value">HRV %d ms</string>
     <string name="hrv_measure">Ask watch to measure</string>
     <string name="hrv_asking">Asking the watch&#8230;</string>
-    <string name="hrv_asked">The watch will measure for about 90 seconds.</string>
-    <string name="hrv_no_watch">No watch connected.</string>
+    <string name="hrv_asked">Sent. The result comes in about 90 seconds.</string>
+    <string name="hrv_no_watch">No watch connected. Check that the watch is paired and nearby.</string>
     <string name="hrv_baseline">Your usual: %1$d ms (from %2$d readings)</string>
     <string name="hrv_learning">Learning your usual level: %1$d of %2$d readings</string>
     <string name="hrv_when">%1$s · screen %2$s</string>
@@ -32,4 +32,8 @@ Screen on: %3$d of %4$d worked</string>
     <string name="hrv_no_readings">No readings yet.</string>
     <string name="hrv_method">How it works: the watch records about 90 seconds of time between heartbeats, drops unclear beats and works out HRV. The stress estimate compares it with your last 14 days: the lower your HRV than usual, the higher the score. It is only an estimate, not medical data.</string>
     <string name="hrv_none" translatable="false">--</string>
+    <string name="hrv_no_app">The HRV app is not on the watch yet. Install it, then try again.</string>
+    <string name="hrv_send_failed">Could not reach the watch. Try again.</string>
+    <string name="hrv_arrived">The watch result is in.</string>
+    <string name="hrv_no_answer">The watch did not answer. Open the HRV app on the watch, or try again.</string>
 </resources>

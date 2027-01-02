@@ -7,8 +7,8 @@
     <string name="hrv_value">HRV %d ms</string>
     <string name="hrv_measure">請手錶量一次</string>
     <string name="hrv_asking">正在通知手錶&#8230;</string>
-    <string name="hrv_asked">手錶會量約 90 秒。</string>
-    <string name="hrv_no_watch">沒有連上的手錶。</string>
+    <string name="hrv_asked">已通知手錶，約 90 秒後會有結果。</string>
+    <string name="hrv_no_watch">沒有連上的手錶，請確認手錶已配對、在旁邊。</string>
     <string name="hrv_baseline">你平常：%1$d ms（%2$d 次的資料）</string>
     <string name="hrv_learning">正在了解你的平常值：%1$d / %2$d 次</string>
     <string name="hrv_when">%1$s · 螢幕%2$s</string>
@@ -31,4 +31,8 @@
 螢幕開著：成功 %3$d / %4$d 次</string>
     <string name="hrv_no_readings">還沒有資料。</string>
     <string name="hrv_method">怎麼算：手錶記錄約 90 秒的心跳間隔，去掉不準的心跳後算出 HRV。壓力估計是跟你最近 14 天比，HRV 比平常低越多，分數越高。只是估計，不是醫療數據。</string>
+    <string name="hrv_no_app">手錶上還沒裝 HRV 量測 App，裝好後再按。</string>
+    <string name="hrv_send_failed">沒通知到手錶，請再按一次。</string>
+    <string name="hrv_arrived">收到手錶的結果了。</string>
+    <string name="hrv_no_answer">手錶沒有回應。打開手錶上的 HRV 量測 App 看看，或再按一次。</string>
 </resources>
