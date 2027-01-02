@@ -1,7 +1,11 @@
-<?xml version="1.0" encoding="utf-8"?>
+<!-- Preview builds only: receives readings from the watch app (wear module) over the Wearable Data Layer. -->
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
-    <!-- Lets preview builds find Samsung Health for the Samsung Health Data SDK (energy score). -->
-    <queries>
-        <package android:name="com.sec.android.app.shealth" />
-    </queries>
+    <application>
+        <service android:name=".HrvListenerService" android:exported="true">
+            <intent-filter>
+                <action android:name="com.google.android.gms.wearable.DATA_CHANGED"/>
+                <data android:scheme="wear" android:host="*" android:pathPrefix="/hrv/r"/>
+            </intent-filter>
+        </service>
+    </application>
 </manifest>

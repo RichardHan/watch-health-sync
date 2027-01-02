@@ -1,0 +1,8 @@
+// Plugin versions for every module (the phone app, the watch app and their shared code).
+plugins {
+    id 'com.android.application' version '9.5.0' apply false
+    id 'com.android.library' version '9.5.0' apply false
+    // AGP's built-in Kotlin compiler is 2.2; ML Kit GenAI is built with Kotlin 2.4, so put a newer
+    // Kotlin Gradle plugin on the classpath (applied by AGP, not here).
+    id 'org.jetbrains.kotlin.android' version '2.4.21' apply false
+}

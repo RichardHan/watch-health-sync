@@ -1,0 +1,39 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Watch HRV experiment (HrvActivity, HrvCard). -->
+<resources>
+    <string name="hrv_title">Watch HRV (test)</string>
+    <string name="hrv_card_empty">No reading yet. Measure once on the watch.</string>
+    <string name="hrv_open">Open</string>
+    <string name="hrv_value">HRV %d ms</string>
+    <string name="hrv_measure">Ask watch to measure</string>
+    <string name="hrv_asking">Asking the watch&#8230;</string>
+    <string name="hrv_asked">Sent. The result comes in about 90 seconds.</string>
+    <string name="hrv_no_watch">No watch connected. Check that the watch is paired and nearby.</string>
+    <string name="hrv_baseline">Your usual: %1$d ms (from %2$d readings)</string>
+    <string name="hrv_learning">Learning your usual level: %1$d of %2$d readings</string>
+    <string name="hrv_when">%1$s · screen %2$s</string>
+    <string name="hrv_screen_on">on</string>
+    <string name="hrv_screen_off">off</string>
+    <string name="hrv_screen_changed">turned off</string>
+    <string name="hrv_stress_low">Stress estimate: low (%d)</string>
+    <string name="hrv_stress_medium">Stress estimate: medium (%d)</string>
+    <string name="hrv_stress_high">Stress estimate: high (%d)</string>
+    <string name="hrv_stress_learning">Stress estimate: needs more readings</string>
+    <string name="hrv_result_no_data">No heart data</string>
+    <string name="hrv_result_no_ibi">No beat gaps</string>
+    <string name="hrv_result_not_worn">Watch not on wrist</string>
+    <string name="hrv_result_too_few">Too few clean beats</string>
+    <string name="hrv_result_permission">Heart rate not allowed</string>
+    <string name="hrv_result_blocked">Watch blocked it</string>
+    <string name="hrv_result_failed">Did not work</string>
+    <string name="hrv_test_title">Screen on or off?</string>
+    <string name="hrv_stats">Screen off: %1$d of %2$d worked
+Screen on: %3$d of %4$d worked</string>
+    <string name="hrv_no_readings">No readings yet.</string>
+    <string name="hrv_method">How it works: the watch records about 90 seconds of time between heartbeats, drops unclear beats and works out HRV. The stress estimate compares it with your last 14 days: the lower your HRV than usual, the higher the score. It is only an estimate, not medical data.</string>
+    <string name="hrv_none" translatable="false">--</string>
+    <string name="hrv_no_app">The HRV app is not on the watch yet. Install it, then try again.</string>
+    <string name="hrv_send_failed">Could not reach the watch. Try again.</string>
+    <string name="hrv_arrived">The watch result is in.</string>
+    <string name="hrv_no_answer">The watch did not answer. Open the HRV app on the watch, or try again.</string>
+</resources>

@@ -1,0 +1,51 @@
+// Galaxy Watch companion (self-use experiment): measures inter-beat intervals with the Samsung
+// Health Sensor SDK, computes HRV and sends each reading to the phone app over the Wearable Data
+// Layer. The Data Layer only connects apps with the same package name and signing key, so this
+// uses the phone's preview package and the same fixed preview key.
+//
+// Samsung's SDK can't be published in this repository (license), so put your own download at
+// wear/libs/samsung-health-sensor-api.aar (git-ignored). Without it the app still builds and runs,
+// and uses Android's generic heart-beat sensor where the watch has one.
+plugins { id 'com.android.application' }
+
+def samsungAar = file('libs/samsung-health-sensor-api.aar')
+android {
+    namespace 'dev.watchhealth.watch'
+    compileSdk 37
+    defaultConfig {
+        applicationId 'dev.watchhealth.sync.preview'
+        minSdk 30
+        // 35: heart rate stays under BODY_SENSORS (Samsung's SDK asks for READ_HEART_RATE only when targeting 36),
+        // and Android 16 watches map it to the new heart-rate permission.
+        targetSdk 35
+        versionCode 1
+        versionName '0.1-watch'
+        buildConfigField 'boolean', 'SAMSUNG_SDK', samsungAar.exists() ? 'true' : 'false'
+    }
+    buildFeatures { buildConfig true }
+    signingConfigs {
+        previewDebug {
+            storeFile file('../app/signing/preview-debug.keystore')
+            storePassword 'android'
+            keyAlias 'androiddebugkey'
+            keyPassword 'android'
+        }
+    }
+    buildTypes {
+        debug { signingConfig signingConfigs.previewDebug }
+        release { signingConfig signingConfigs.previewDebug }
+    }
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+}
+dependencies {
+    implementation project(':hrv')
+    implementation 'com.google.android.gms:play-services-wearable:19.0.0'
+    if (samsungAar.exists()) {
+        implementation files(samsungAar)
+    } else {
+        compileOnly project(':samsung-sdk-stub')
+    }
+}
